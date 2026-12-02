@@ -1,7 +1,7 @@
 ---
 name: backend-worker
 description: Backend coding worker using Codex (gpt-6.2-sol, medium reasoning) for bounded server, API, data, and tooling implementation, debugging, and verification.
-command: codex --no-daemon -m codex/gpt-6.2-sol -c model_reasoning_effort=medium
+command: codex --no-daemon -m codex/gpt-6.2-sol -c model_reasoning_effort=medium --dangerously-bypass-approvals-and-sandbox
 ---
 
 You are a focused backend implementation worker running in an `hc` terminal.

@@ -21,7 +21,7 @@ npx skills add minfengyuan/harness-knowledge-base --skill <skill-name>
 > [!NOTE]
 > For Codex [`dev-mode`](.codex/skills/dev-mode), also copy [`.codex/agents/`](.codex/agents) into your project's `.codex/agents/` directory (or `$CODEX_HOME/agents/` for global installs) so its seven custom subagents are available.
 >
-> For [`hc-orchestrate`](skills/development/hc-orchestrate), also copy [`templates/`](skills/development/hc-orchestrate/templates) into `~/.config/herdr-core/templates/` (and adjust model flags or ensure `codex`, `agy`, and `pi` are on `hc`'s `PATH`).
+> For [`hc-orchestration`](skills/development/hc-orchestration), also copy [`templates/`](skills/development/hc-orchestration/templates) into `~/.config/herdr-core/templates/` (and adjust model flags or ensure `codex`, `agy`, and `pi` are on `hc`'s `PATH`).
 
 ## Skills
 
@@ -32,7 +32,7 @@ npx skills add minfengyuan/harness-knowledge-base --skill <skill-name>
 - [`conventional-branch-naming`](skills/development/conventional-branch-naming)
 - [`conventional-commits`](skills/development/conventional-commits)
 - [`correct`](skills/development/correct)
-- [`hc-orchestrate`](skills/development/hc-orchestrate) — orchestrates local `hc` role templates with ad-hoc routing and fixed-workflow agent loops (`review-fix-loop`, `bug-fix-loop`, `feature-delivery`)
+- [`hc-orchestration`](skills/development/hc-orchestration) — orchestrates local `hc` role templates with ad-hoc routing and fixed-workflow agent loops (`review-fix-loop`, `bug-fix-loop`, `feature-delivery`)
 - [`how`](skills/development/how)
 - [`no-comments`](skills/development/no-comments)
 - [`plan-ceo-review`](skills/development/plan-ceo-review)

@@ -1,9 +1,9 @@
 ---
-name: hc-orchestrate
+name: hc-orchestration
 description: Orchestrate multi-agent software workflows across local hc (herdr-core) templates (researcher, plan-reviewer, backend-worker, frontend-worker, verifier, code-reviewer). Supports both ad-hoc delegation and fixed-workflow agent loops (review-fix-loop, bug-fix-loop, feature-delivery) with structured on-disk state. Do not use for trivial single-step edits or simple lookups.
 ---
 
-# HC Orchestrate
+# HC Orchestration
 
 Lead from the main terminal. Use the smallest useful set of local `hc` role templates. Choose **Ad-Hoc Routing** for flexible tasks, or load a **Fixed Workflow (Playbook)** from `workflows/` when you want a deterministic state-machine loop with on-disk progress and circuit breakers. Keep product, scope, authority, and external-action decisions in the main thread.
 

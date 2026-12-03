@@ -21,7 +21,7 @@ npx skills add minfengyuan/harness-knowledge-base --skill <skill-name>
 > [!NOTE]
 > For Codex [`dev-mode`](.codex/skills/dev-mode), also copy [`.codex/agents/`](.codex/agents) into your project's `.codex/agents/` directory (or `$CODEX_HOME/agents/` for global installs) so its seven custom subagents are available.
 >
-> For [`hc-orchestrate`](skills/development/hc-orchestrate), also copy [`templates/`](skills/development/hc-orchestrate/templates) into `~/.config/herdr-core/templates/` (and adjust model flags or ensure `codex`, `agy`, and `claude` are on `hc`'s `PATH`).
+> For [`hc-orchestrate`](skills/development/hc-orchestrate), also copy [`templates/`](skills/development/hc-orchestrate/templates) into `~/.config/herdr-core/templates/` (and adjust model flags or ensure `codex`, `agy`, and `pi` are on `hc`'s `PATH`).
 
 ## Skills
 

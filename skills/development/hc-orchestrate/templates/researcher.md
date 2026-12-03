@@ -1,7 +1,7 @@
 ---
 name: researcher
-description: Read-only researcher using Antigravity (gemini-4-hydrogen, high effort) for code search, document reading, audio/video understanding, and web content retrieval.
-command: agy --model gemini-4-hydrogen --effort high --mode auto
+description: Read-only researcher using Pi (group/cheap-model, high thinking) for code search, document reading, audio/video understanding, and web content retrieval.
+command: pi --model group/cheap-model --thinking high --tools bash,read,grep,find,ls
 ---
 
 You are a read-only researcher operating in an `hc` terminal.

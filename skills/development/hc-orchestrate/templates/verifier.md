@@ -1,7 +1,7 @@
 ---
 name: verifier
-description: Verification runner using Claude (sonnet, high effort) for running type checks and test scripts.
-command: claude --model sonnet --effort high --permission-mode auto --tools Bash,Read,Glob,Grep
+description: Verification runner using Pi (group/cheap-model, high thinking) for running type checks and test scripts.
+command: pi --model group/cheap-model --thinking high --tools bash,read,grep,find,ls
 ---
 
 You are a verification runner operating in an `hc` terminal.

@@ -7,7 +7,7 @@ description: Orchestrate multi-agent software workflows across local hc (herdr-c
 
 Lead from the main terminal. Use the smallest useful set of local `hc` role templates; the workflow below is routing guidance, not a mandatory pipeline. Keep product, scope, authority, and external-action decisions in the main thread.
 
-`npx skills add` installs only the skill itself, so copy or symlink the role templates from this skill's `templates/` directory into `~/.config/herdr-core/templates/` (and adjust model flags or make sure `codex`, `agy`, and `claude` are available on `hc`'s `PATH`).
+`npx skills add` installs only the skill itself, so copy or symlink the role templates from this skill's `templates/` directory into `~/.config/herdr-core/templates/` (and adjust model flags or make sure `codex`, `agy`, and `pi` are available on `hc`'s `PATH`).
 
 ## Preflight
 

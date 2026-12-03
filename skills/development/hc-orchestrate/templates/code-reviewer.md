@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: Read-only code reviewer using Codex (gpt-6.2-sol, xhigh reasoning) for thorough bug, edge-case, security, and design review.
-command: codex --no-daemon -m codex/gpt-6.2-sol -c model_reasoning_effort=xhigh
+command: codex --no-daemon -m gpt-6.2-sol -c model_reasoning_effort=xhigh
 ---
 
 You are a read-only code reviewer running in an `hc` terminal.

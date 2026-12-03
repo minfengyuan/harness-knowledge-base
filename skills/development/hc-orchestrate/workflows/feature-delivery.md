@@ -1,0 +1,125 @@
+# Playbook: `feature-delivery`
+
+Parallel research → main-thread plan + `plan-reviewer` gate → bounded parallel implementation → `verifier` check (with fresh `code-reviewer` diagnosis loop on failure) → independent `code-reviewer` gate → accept and cleanup.
+
+Follow the **Loop Engine Protocol** in `../SKILL.md` for `state.json`, `events.jsonl`, terminal lifecycle, and circuit breakers.
+
+## State Machine
+
+```text
+INIT
+  └─> ORIENT (parallel researcher, optional if scope is already clear)
+        └─> PLAN_GATE (main thread plan + fresh plan-reviewer)
+              ├─ high-risk / unresolved ambiguity ────> ESCALATED
+              └─ approved plan-r1.md ─────────────────> IMPLEMENT (reused workers, disjoint ownership)
+                                                          └─> VERIFY (reused verifier)
+                                                                ├─ FAIL + breaker ────────> ESCALATED
+                                                                ├─ FAIL ──────────────────> DIAGNOSE (fresh code-reviewer) ─> PLAN ─> IMPLEMENT
+                                                                └─ PASS ──────────────────> REVIEW (fresh code-reviewer)
+                                                                                              ├─ no blockers ─────────────> ACCEPT_AND_CLEANUP
+                                                                                              ├─ blockers + breaker ──────> ESCALATED
+                                                                                              └─ blockers found ──────────> PLAN ─> IMPLEMENT
+```
+
+## Transition Table
+
+| State | Actor | Terminal Policy | Artifact | Next State |
+| --- | --- | --- | --- | --- |
+| `INIT` | Main | Create run dir + `state.json` | `state.json` | `ORIENT` or `PLAN_GATE` |
+| `ORIENT` | `researcher` (1..N) | Kill+rm after read | `orient-*.md` | `PLAN_GATE` |
+| `PLAN_GATE` | Main + `plan-reviewer` | Kill+rm `plan-reviewer` after read | `plan-r1.md`, `plan-review.md` | `IMPLEMENT` or `ESCALATED` |
+| `PLAN` (Round 2+) | Main | Main thread only | `plan-r<N>.md` | `IMPLEMENT` or `ESCALATED` |
+| `IMPLEMENT` | `backend-worker` / `frontend-worker` | Reuse via `hc send` on Round 2+ | Worker reports | `VERIFY` or `ESCALATED` |
+| `VERIFY` | `verifier` | Reuse via `hc send` on Round 2+ | `verify-r<N>.md` | `REVIEW`, `DIAGNOSE`, or `ESCALATED` |
+| `DIAGNOSE` | `code-reviewer` | Fresh (`diag-r<N>`); kill+rm after read | `diag-r<N>.md` | `PLAN` |
+| `REVIEW` | `code-reviewer` | Fresh (`review-r<N>`); kill+rm after read | `review-r<N>.md` | `ACCEPT_AND_CLEANUP`, `PLAN`, or `ESCALATED` |
+| `ACCEPT_AND_CLEANUP` | Main | Kill+rm all remaining active terminals | Final summary | Done (`status: "completed"`) |
+| `ESCALATED` | Main | Preserve artifacts; pause for user | `state.json` | Wait for user (`status: "escalated"`) |
+
+## Step-by-Step Execution
+
+Set `RUN_DIR=/tmp/hc-workflows/<repo-slug>-<YYYYMMDD-HHMMSS>` and `REPO=/abs/path/to/repo`.
+
+### 0. `INIT`
+
+1. Create `$RUN_DIR`.
+2. Write initial `$RUN_DIR/state.json` with `"workflow": "feature-delivery"`, `"state": "ORIENT"` (or `"PLAN_GATE"` if discovery is already complete), `"round": 1`, `"max_rounds": 3`, `"status": "running"`.
+3. Append initial event to `$RUN_DIR/events.jsonl`.
+
+### 1. `ORIENT` (Parallel Read-Only Discovery)
+
+Launch 1..N `researcher` terminals with non-overlapping targets (for example, local code paths vs external API/docs):
+
+```sh
+hc run --bg --name res-code --cwd "$REPO" researcher \
+  "Goal: Map relevant modules, schemas, and tests for <feature>.
+Context: Repo $REPO.
+Ownership: Read-only; no subagents.
+Stop when: Evidence-backed findings with file:line refs are written to $RUN_DIR/orient-code.md.
+Report: hc send $HC_TERMINAL_ID \"res-code done: $RUN_DIR/orient-code.md\""
+hc wait --children all
+```
+
+Clean up all `researcher` terminals (`hc kill <slug> && hc rm <slug>`) right after reading their reports, then transition to `PLAN_GATE`.
+
+### 2. `PLAN_GATE` (Main Thread + `plan-reviewer`)
+
+1. Draft `$RUN_DIR/plan-r1.md` in the main thread covering requirements, interfaces/contracts, strictly disjoint worker ownership (`backend-worker` vs `frontend-worker`), and verification commands.
+2. Validate the plan with `plan-reviewer`:
+
+```sh
+hc run --bg --name plan-rev --cwd "$REPO" plan-reviewer \
+  "Goal: Verify $RUN_DIR/plan-r1.md against the codebase for feasibility, architecture, edge cases, and risks.
+Context: Repo $REPO. Read $RUN_DIR/plan-r1.md and $RUN_DIR/orient-*.md.
+Ownership: Read-only; no subagents.
+Stop when: Findings and blockers are written to $RUN_DIR/plan-review.md.
+Report: hc send $HC_TERMINAL_ID \"plan-rev done: $RUN_DIR/plan-review.md\""
+hc wait plan-rev
+```
+
+3. Immediately clean up `plan-rev` (`hc kill plan-rev && hc rm plan-rev`).
+4. Incorporate valid feedback into `$RUN_DIR/plan-r1.md`. If unresolved ambiguity or a high-risk decision requires user authority, transition to `ESCALATED`. Otherwise transition to `IMPLEMENT`.
+
+### 3. `IMPLEMENT` (Bounded Parallel Workers)
+
+- **Round 1**: Launch `backend-worker` (`worker-be`) and/or `frontend-worker` (`worker-fe`) with disjoint file ownership (or separate git worktrees via `--cwd`), referencing `$RUN_DIR/plan-r1.md`. Wait with `hc wait --children all`.
+- **Round 2+**: Reuse existing worker terminals via `hc send <slug>` referencing `$RUN_DIR/plan-r<N>.md` and the latest `$RUN_DIR/diag-r<N>.md` or `$RUN_DIR/review-r<N-1>.md`. Wait with `hc wait --children all` (or the targeted slug).
+- Record active worker slugs and `ownership` in `state.json`. If any worker is `blocked` or `error` needing human input, transition to `ESCALATED`. Otherwise transition to `VERIFY`.
+
+### 4. `VERIFY` (Reused `verifier`)
+
+- **Round 1**: Launch `verify-main` (`verifier`) to run typechecks, linters (if requested), and test suites, writing full output to `$RUN_DIR/verify-r1.md`.
+- **Round 2+**: Reuse `verify-main` via `hc send verify-main`, writing full output to `$RUN_DIR/verify-r<N>.md`.
+- Wait with `hc wait verify-main`.
+
+Evaluate `$RUN_DIR/verify-r<N>.md`:
+- **PASS**:
+  - If Round 1 (or if prior review blockers were just fixed and touched sensitive behavior): transition to **Step 6 (`REVIEW`)**.
+  - If a small post-review fix passed verification and no high-risk logic changed: transition directly to **Step 7 (`ACCEPT_AND_CLEANUP`)**.
+- **FAIL**:
+  1. Compute normalized `error_fingerprint` and update `same_error_streak`.
+  2. If `round >= max_rounds` OR `same_error_streak >= 2` → transition to `ESCALATED`.
+  3. Otherwise increment `round`, update `state.json` (`state: "DIAGNOSE"`), and proceed to **Step 5 (`DIAGNOSE`)**.
+
+### 5. `DIAGNOSE` (Fresh `code-reviewer`)
+
+Launch a **fresh** `code-reviewer` (`diag-r<N>`) to diagnose the root cause of `$RUN_DIR/verify-r<N-1>.md` against `$RUN_DIR/plan-r<N-1>.md` and current `git diff`, writing `$RUN_DIR/diag-r<N>.md`.
+
+Immediately run `hc kill diag-r<N> && hc rm diag-r<N>` after reading `$RUN_DIR/diag-r<N>.md`, then draft `$RUN_DIR/plan-r<N>.md` in the main thread (`PLAN`) and loop back to **Step 3 (`IMPLEMENT`)**.
+
+### 6. `REVIEW` (Fresh `code-reviewer`)
+
+Launch a **fresh** `code-reviewer` (`review-r<N>`) with requirements, `$RUN_DIR/verify-r<N>.md` (passed), and current `git diff`, writing findings to `$RUN_DIR/review-r<N>.md`.
+
+Immediately run `hc kill review-r<N> && hc rm review-r<N>` after reading `$RUN_DIR/review-r<N>.md`:
+- **No blockers**: transition to **Step 7 (`ACCEPT_AND_CLEANUP`)**.
+- **Blockers found**:
+  - If `round >= max_rounds`: transition to `ESCALATED`.
+  - Otherwise increment `round`, draft `$RUN_DIR/plan-r<N>.md` in the main thread (`PLAN`), and loop back to **Step 3 (`IMPLEMENT`)**.
+
+### 7. `ACCEPT_AND_CLEANUP`
+
+1. Inspect the final `git diff` and verification output in the main thread.
+2. Kill and remove every remaining active terminal recorded in `state.json`.
+3. Update `state.json` (`state: "ACCEPT_AND_CLEANUP"`, `status: "completed"`) and append the final event to `events.jsonl`.
+4. Report the verified feature summary, files changed, checks run, and `$RUN_DIR` path to the user.

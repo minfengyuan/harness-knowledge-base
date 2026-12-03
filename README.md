@@ -32,7 +32,7 @@ npx skills add minfengyuan/harness-knowledge-base --skill <skill-name>
 - [`conventional-branch-naming`](skills/development/conventional-branch-naming)
 - [`conventional-commits`](skills/development/conventional-commits)
 - [`correct`](skills/development/correct)
-- [`hc-orchestrate`](skills/development/hc-orchestrate)
+- [`hc-orchestrate`](skills/development/hc-orchestrate) — orchestrates local `hc` role templates with ad-hoc routing and fixed-workflow agent loops (`review-fix-loop`, `bug-fix-loop`, `feature-delivery`)
 - [`how`](skills/development/how)
 - [`no-comments`](skills/development/no-comments)
 - [`plan-ceo-review`](skills/development/plan-ceo-review)

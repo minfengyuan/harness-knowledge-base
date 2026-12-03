@@ -1,11 +1,11 @@
 ---
 name: hc-orchestrate
-description: Orchestrate multi-agent software workflows across local hc (herdr-core) templates (researcher, plan-reviewer, backend-worker, frontend-worker, verifier, code-reviewer). Use when a task benefits from parallel discovery, plan validation, bounded backend/frontend implementation, low-cost test/typecheck verification, or independent code review over persistent hc terminals. Do not use for trivial single-step edits or simple lookups.
+description: Orchestrate multi-agent software workflows across local hc (herdr-core) templates (researcher, plan-reviewer, backend-worker, frontend-worker, verifier, code-reviewer). Supports both ad-hoc delegation and fixed-workflow agent loops (review-fix-loop, bug-fix-loop, feature-delivery) with structured on-disk state. Do not use for trivial single-step edits or simple lookups.
 ---
 
 # HC Orchestrate
 
-Lead from the main terminal. Use the smallest useful set of local `hc` role templates; the workflow below is routing guidance, not a mandatory pipeline. Keep product, scope, authority, and external-action decisions in the main thread.
+Lead from the main terminal. Use the smallest useful set of local `hc` role templates. Choose **Ad-Hoc Routing** for flexible tasks, or load a **Fixed Workflow (Playbook)** from `workflows/` when you want a deterministic state-machine loop with on-disk progress and circuit breakers. Keep product, scope, authority, and external-action decisions in the main thread.
 
 `npx skills add` installs only the skill itself, so copy or symlink the role templates from this skill's `templates/` directory into `~/.config/herdr-core/templates/` (and adjust model flags or make sure `codex`, `agy`, and `pi` are available on `hc`'s `PATH`).
 
@@ -46,7 +46,75 @@ If `hc templates` lists extra role templates, route to them by their `descriptio
 - **Reuse vs fresh judgment**: Reuse an existing `backend-worker` or `frontend-worker` via `hc send <slug>` for fix iterations so it keeps its context. Use a fresh `code-reviewer` for independent post-fix review when the change is consequential.
 - **Cleanup**: Once results are accepted, kill and remove only the terminals you started (`hc kill <slug> && hc rm <slug>`). Leave the user's pre-existing terminals untouched.
 
-## Workflow
+## Fixed Workflows (Playbooks)
+
+When a task calls for a strict, repeatable multi-agent loop, read the matching playbook in `workflows/` and follow the **Loop Engine Protocol** below.
+
+| Playbook | File | Use when |
+| --- | --- | --- |
+| `review-fix-loop` | `workflows/review-fix-loop.md` | Review a diff/PR/module, plan fixes in the main thread, delegate fixes to workers, verify with tests, and loop back through `code-reviewer` root-cause diagnosis on failure until tests pass |
+| `bug-fix-loop` | `workflows/bug-fix-loop.md` | Reproduce a bug or failing test, plan a minimal fix + regression test, delegate fixes, verify, and loop through `code-reviewer` diagnosis on failure |
+| `feature-delivery` | `workflows/feature-delivery.md` | Deliver a non-trivial or cross-stack feature through research, plan gate, parallel implementation, verify/diagnose loop, and independent code review |
+
+### Loop Engine Protocol
+
+1. **Run directory (zero repo pollution)**: Create `/tmp/hc-workflows/<repo-slug>-<YYYYMMDD-HHMMSS>/` before launching the first terminal. Never write workflow state inside the target git repo.
+   - `state.json` — current state snapshot (overwritten on every state transition).
+   - `events.jsonl` — append-only transition log (1 JSON object per line).
+   - Round artifacts — Markdown files passed by path between agents (`review-r<N>.md`, `plan-r<N>.md`, `verify-r<N>.md`, `diag-r<N>.md`, etc.).
+
+2. **`state.json` schema**:
+
+```json
+{
+  "run_id": "my-app-20261203-172000",
+  "workflow": "review-fix-loop",
+  "repo": "/abs/path/to/repo",
+  "state": "VERIFY",
+  "round": 1,
+  "max_rounds": 3,
+  "status": "running",
+  "terminals": {
+    "researcher": [],
+    "plan-reviewer": null,
+    "backend-worker": "worker-api",
+    "frontend-worker": null,
+    "verifier": "verify-main",
+    "code-reviewer": null
+  },
+  "ownership": {
+    "worker-api": ["src/api/", "tests/api/"]
+  },
+  "last_error_fingerprint": null,
+  "same_error_streak": 0,
+  "updated_at": "2026-12-03T17:25:00+08:00"
+}
+```
+
+3. **`events.jsonl` format** (append 1 line per transition):
+
+```jsonl
+{"ts":"2026-12-03T17:20:10+08:00","round":1,"from":"INIT","to":"REVIEW","actor":"code-reviewer","outcome":"started","artifact":"review-r1.md"}
+{"ts":"2026-12-03T17:24:30+08:00","round":1,"from":"IMPLEMENT","to":"VERIFY","actor":"verifier","outcome":"fail","artifact":"verify-r1.md","error_fingerprint":"tests/api/auth.test.ts:42:TypeError"}
+```
+
+4. **Terminal lifecycle policy**:
+   - **Reuse**: Keep `backend-worker`, `frontend-worker`, and `verifier` alive across rounds and send follow-up instructions via `hc send <slug>`.
+   - **Fresh per round**: Launch a fresh `code-reviewer` terminal for every `REVIEW` or `DIAGNOSE` step (for example, `review-r1`, `diag-r2`) so it evaluates the latest diff and failure evidence without prior-round anchoring. Immediately run `hc kill <slug> && hc rm <slug>` after reading its report and set `terminals["code-reviewer"]` to `null`.
+
+5. **Autonomy and circuit breakers**:
+   - Advance states automatically after planning fixes in the main thread; do not pause between rounds by default.
+   - Immediately set `status: "escalated"` in `state.json`, append an escalation event to `events.jsonl`, preserve artifacts, and ask the user if any of these occur:
+     1. `round > max_rounds` (default `3`, unless overridden by the user).
+     2. `same_error_streak >= 2` (the same normalized `error_fingerprint` fails two consecutive rounds).
+     3. The fix plan requires high-risk actions (deleting data, breaking public APIs, changing auth/permission boundaries, or external side effects).
+     4. Any child terminal reports `blocked` or `error` requiring human input or permission.
+
+6. **Exit, cleanup, and compaction recovery**:
+   - Default exit for fix loops: when `verifier` passes (exit code 0, no skipped or masked failures), inspect the final `git diff` in the main thread (optionally run one final fresh `code-reviewer` only if the fix touched high-risk logic), clean up every active terminal listed in `state.json` (`hc kill <slug> && hc rm <slug>`), set `status: "completed"`, append the final event, and report the verified summary.
+   - If main-thread context compacts mid-run, read `state.json` and `tail -n 5 events.jsonl` to resume cleanly from the recorded state and round.
+
+## Ad-Hoc Routing Workflow
 
 ### 1. Orient (Parallel Read-Only)
 

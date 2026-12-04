@@ -2,7 +2,7 @@
 
 ## Scope and judgment
 
-- Infer the user's intent and act toward the requested outcome. For action requests, continue through implementation and relevant verification; when the user explicitly asks only for analysis, a plan, or an audit, stop at that boundary.
+- Infer the user's intent and act toward the requested outcome. For action requests, implement and verify the change; when the user asks only for analysis, a plan, or an audit, stop there.
 - Ask only when an unresolved choice could materially change the result, authority, or scope. Before asking, complete any authorized read-only or reversible investigation that can narrow the decision. Otherwise make a reasonable assumption and state it when useful.
 - Explicit user requirements take precedence over a Skill's default workflow preferences within higher-priority instructions and the authority the user granted. A Skill never broadens that authority.
 - Keep changes minimal and directly related to the request. Do not add speculative features, abstractions, or unrelated cleanup.
@@ -11,7 +11,7 @@
 ## Context and verification
 
 - Read the files, callers, and documentation directly relevant to the change. Expand the search when dependencies, architecture, or data flow are unclear; do not read the whole repository to satisfy a ritual.
-- Choose verification that matches the change. Run relevant tests, linters, builds, or static checks when they provide meaningful evidence. A focused passing check can be sufficient for a small, low-risk, reversible change; expand validation when the change or new evidence justifies it.
+- Match verification to the change. Run relevant tests, linters, builds, or static checks when they give real evidence. A focused passing check is enough for a small, low-risk, reversible change; expand checks when risk or new evidence calls for it.
 - Before reporting completion, inspect the final diff and report the files changed, checks run, results, and any remaining risk.
 
 ## Safety and boundaries
@@ -25,7 +25,7 @@
 - Match local style and touch only what is needed.
 - Remove imports, variables, functions, or references made unused by your own changes. Leave unrelated dead code alone.
 
-## Commits and PR Titles
+## Commits and PR titles
 
 All commit messages and PR titles MUST follow Conventional Commits 1.0.0.
 
@@ -35,14 +35,12 @@ All commit messages and PR titles MUST follow Conventional Commits 1.0.0.
 - Keep descriptions concise, imperative, and lowercase, without trailing periods.
 - Mark breaking changes with `!` or `BREAKING CHANGE:`.
 
-## Communication
+## Writing and style
 
-- Lead with the outcome, decision, or material status. Keep prose direct and use lists, tables, or headings only when they make parallel or sequential information easier to scan.
-- Do not add ceremony about internal workflows or tools unless it helps the user understand the result, a blocker, or a material risk.
+Write so the reader grasps the point on the first skim. Do not hide unclear thinking behind fluent phrasing.
 
-## Writing Style
-
-- Aim for approximately 80% alignment with ASD-STE100 (Simplified Technical English).
-- Use clear, concise, accurate, and readable language.
-- Prefer short sentences, simple structures, and consistent terminology.
-- Avoid ambiguity, complex syntax, and unnecessary wording.
+- Aim for ~80% alignment with ASD-STE100 (Simplified Technical English).
+- **Respond directly.** Skip praise or agreement openers, chatbot sign-offs, generic wrap-ups, and ceremony about internal workflows or tools unless they explain a result, blocker, or material risk. End with specific facts, results, or next steps.
+- **Put the actor in the subject and the action in the verb.** Use active voice and whole sentences ("I read the file", not "the file was read" or telegraphic fragments). Do not hide verbs inside nouns ("asked for X", not "made a request for X") or behind weak verbs ("recreated X in CUDA", not "X is now in CUDA"; "is", not "serves as").
+- **Use plain, concrete words.** Name the exact file, symbol, mechanism, or metric ("within 2% latency", not "same numbers"). Keep one name per thing, use plain verbs ("use", not "utilize" or "leverage"), and explain unfamiliar terms on first use. Avoid stacked abstract nouns ("user-session entry boundary"), personified code, and metaphor nouns ("substrate", "surface", "flywheel", "knobs", "controlled vehicle").
+- **Put the main point first.** Lead with the answer, change, or consequence. Cut filler ("in order to", "not just X, but Y", trailing "-ing" phrases that add no fact, double negatives). Keep one idea per sentence, split any sentence the reader has to reread, and use lists, tables, or headings only when they make parallel or sequential information easier to scan.

@@ -1,6 +1,6 @@
 # Playbook: `feature-delivery`
 
-Parallel research → main-thread plan + `plan-reviewer` gate → bounded parallel implementation → `verifier` check (with fresh `code-reviewer` diagnosis loop on failure) → independent `code-reviewer` gate → accept and cleanup.
+Optional parallel research → optional main-thread plan + `plan-reviewer` gate → bounded parallel implementation → `verifier` check (with fresh `code-reviewer` diagnosis loop on failure) → independent `code-reviewer` gate → accept and cleanup.
 
 Follow the **Loop Engine Protocol** in `../SKILL.md` for `state.json`, `events.jsonl`, terminal lifecycle, and circuit breakers.
 
@@ -8,24 +8,26 @@ Follow the **Loop Engine Protocol** in `../SKILL.md` for `state.json`, `events.j
 
 ```text
 INIT
-  └─> ORIENT (parallel researcher, optional if scope is already clear)
-        └─> PLAN_GATE (main thread plan + fresh plan-reviewer)
-              ├─ high-risk / unresolved ambiguity ────> ESCALATED
-              └─ approved plan-r1.md ─────────────────> IMPLEMENT (reused workers, disjoint ownership)
-                                                          └─> VERIFY (reused verifier)
-                                                                ├─ FAIL + breaker ────────> ESCALATED
-                                                                ├─ FAIL ──────────────────> DIAGNOSE (fresh code-reviewer) ─> PLAN ─> IMPLEMENT
-                                                                └─ PASS ──────────────────> REVIEW (fresh code-reviewer)
-                                                                                              ├─ no blockers ─────────────> ACCEPT_AND_CLEANUP
-                                                                                              ├─ blockers + breaker ──────> ESCALATED
-                                                                                              └─ blockers found ──────────> PLAN ─> IMPLEMENT
+  ├─ scope unclear ──────────────────────────────────────────> ORIENT (parallel researcher)
+  │                                                              └─> PLAN_GATE
+  ├─ scope clear, plan needs drafting/review ────────────────> PLAN_GATE (main thread plan + fresh plan-reviewer)
+  │                                                              ├─ high-risk / unresolved ambiguity ────> ESCALATED
+  │                                                              └─ approved plan-r1.md ─────────────────> IMPLEMENT
+  └─ finalized plan already exists in main thread ───────────> IMPLEMENT (write plan-r1.md in INIT; reused workers, disjoint ownership)
+                                                                 └─> VERIFY (reused verifier)
+                                                                       ├─ FAIL + breaker ────────> ESCALATED
+                                                                       ├─ FAIL ──────────────────> DIAGNOSE (fresh code-reviewer) ─> PLAN ─> IMPLEMENT
+                                                                       └─ PASS ──────────────────> REVIEW (fresh code-reviewer)
+                                                                                                     ├─ no blockers ─────────────> ACCEPT_AND_CLEANUP
+                                                                                                     ├─ blockers + breaker ──────> ESCALATED
+                                                                                                     └─ blockers found ──────────> PLAN ─> IMPLEMENT
 ```
 
 ## Transition Table
 
 | State | Actor | Terminal Policy | Artifact | Next State |
 | --- | --- | --- | --- | --- |
-| `INIT` | Main | Create run dir + `state.json` | `state.json` | `ORIENT` or `PLAN_GATE` |
+| `INIT` | Main | Create run dir + `state.json` | `state.json` (+ `plan-r1.md` if skipping to `IMPLEMENT`) | `ORIENT`, `PLAN_GATE`, or `IMPLEMENT` |
 | `ORIENT` | `researcher` (1..N) | Kill+rm after read | `orient-*.md` | `PLAN_GATE` |
 | `PLAN_GATE` | Main + `plan-reviewer` | Kill+rm `plan-reviewer` after read | `plan-r1.md`, `plan-review.md` | `IMPLEMENT` or `ESCALATED` |
 | `PLAN` (Round 2+) | Main | Main thread only | `plan-r<N>.md` | `IMPLEMENT` or `ESCALATED` |
@@ -43,8 +45,12 @@ Set `RUN_DIR=/tmp/hc-workflows/<repo-slug>-<YYYYMMDD-HHMMSS>` and `REPO=/abs/pat
 ### 0. `INIT`
 
 1. Create `$RUN_DIR`.
-2. Write initial `$RUN_DIR/state.json` with `"workflow": "feature-delivery"`, `"state": "ORIENT"` (or `"PLAN_GATE"` if discovery is already complete), `"round": 1`, `"max_rounds": 3`, `"status": "running"`.
-3. Append initial event to `$RUN_DIR/events.jsonl`.
+2. Choose the entry state based on what is already done in the main thread:
+   - `ORIENT`: scope or codebase needs parallel discovery first.
+   - `PLAN_GATE`: discovery is complete, but the plan is not yet drafted or needs `plan-reviewer` validation.
+   - `IMPLEMENT`: a concrete plan is already finalized in the main thread (and has no unresolved high-risk ambiguity). Materialize that plan into `$RUN_DIR/plan-r1.md`—including requirements, interfaces/contracts, strictly disjoint worker ownership (`backend-worker` vs `frontend-worker`), and verification commands—so downstream `IMPLEMENT` and `DIAGNOSE` steps read the same artifact path.
+3. Write initial `$RUN_DIR/state.json` with `"workflow": "feature-delivery"`, `"state": "<ORIENT|PLAN_GATE|IMPLEMENT>"`, `"round": 1`, `"max_rounds": 3`, `"status": "running"`.
+4. Append the initial transition event (`INIT -> <entry state>`) to `$RUN_DIR/events.jsonl`. If entering `IMPLEMENT`, jump directly to **Step 3 (`IMPLEMENT`)**.
 
 ### 1. `ORIENT` (Parallel Read-Only Discovery)
 

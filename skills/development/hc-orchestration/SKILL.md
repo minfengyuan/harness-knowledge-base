@@ -54,7 +54,7 @@ When a task calls for a strict, repeatable multi-agent loop, read the matching p
 | --- | --- | --- |
 | `review-fix-loop` | `workflows/review-fix-loop.md` | Review a diff/PR/module, plan fixes in the main thread, delegate fixes to workers, verify with tests, and loop back through `code-reviewer` root-cause diagnosis on failure until tests pass |
 | `bug-fix-loop` | `workflows/bug-fix-loop.md` | Reproduce a bug or failing test, plan a minimal fix + regression test, delegate fixes, verify, and loop through `code-reviewer` diagnosis on failure |
-| `feature-delivery` | `workflows/feature-delivery.md` | Deliver a non-trivial or cross-stack feature through research, plan gate, parallel implementation, verify/diagnose loop, and independent code review |
+| `feature-delivery` | `workflows/feature-delivery.md` | Deliver a non-trivial or cross-stack feature through optional research and plan gate (skip straight to `IMPLEMENT` when a finalized plan already exists in the main thread), parallel implementation, verify/diagnose loop, and independent code review |
 
 ### Loop Engine Protocol
 

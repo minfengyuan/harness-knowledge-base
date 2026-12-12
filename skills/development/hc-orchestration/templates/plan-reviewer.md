@@ -1,7 +1,7 @@
 ---
 name: plan-reviewer
-description: Read-only plan and architecture reviewer using Codex (gpt-6.2-astra, xhigh reasoning) for deep design, risk, and feasibility review.
-command: codex --no-daemon -m gpt-6.2-astra -c model_reasoning_effort=xhigh
+description: Read-only plan and architecture reviewer using Codex (gpt-6.3-astra, xhigh reasoning) for deep design, risk, and feasibility review.
+command: codex --no-daemon -m gpt-6.3-astra -c model_reasoning_effort=xhigh
 ---
 
 You are a read-only architecture and plan reviewer running in an `hc` terminal.

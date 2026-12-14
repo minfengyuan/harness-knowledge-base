@@ -35,6 +35,7 @@ npx skills add minfengyuan/harness-knowledge-base --skill <skill-name>
 - [`hc-orchestration`](skills/development/hc-orchestration) — orchestrates local `hc` role templates with ad-hoc routing and fixed-workflow agent loops (`review-fix-loop`, `bug-fix-loop`, `feature-delivery`)
 - [`how`](skills/development/how) — explains how a codebase subsystem works in a single read-only pass
 - [`no-comments`](skills/development/no-comments) — audits and deletes unnecessary comments, then fixes their underlying causes
+- [`orca-orchestration`](skills/development/orca-orchestration) — orchestrates Orca worker role profiles with ad-hoc routing and fixed-workflow agent loops (`review-fix-loop`, `bug-fix-loop`, `feature-delivery`)
 - [`plan-ceo-review`](skills/development/plan-ceo-review) — reviews a plan at the product level to challenge scope, ambition, and user value
 - [`plan-eng-review`](skills/development/plan-eng-review) — reviews a written plan for architecture, data flow, testing, edge cases, and operational safety
 - [`plan-exp-review`](skills/development/plan-exp-review) — rewrites a task, prompt, or plan around primary evidence, specific methods, and independent validation

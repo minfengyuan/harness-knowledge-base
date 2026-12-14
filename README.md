@@ -45,6 +45,7 @@ npx skills add minfengyuan/harness-knowledge-base --skill <skill-name>
 
 - [`clarifying-requirements`](skills/productivity/clarifying-requirements) — turns vague ideas into clear requirements through iterative questions
 - [`handoff`](skills/productivity/handoff)
+- [`in-your-own-words`](skills/productivity/in-your-own-words)
 - [`progressive-disclosure-agents-md`](skills/productivity/progressive-disclosure-agents-md)
 - [`storm-research`](skills/productivity/storm-research)
 - [`unslop`](skills/productivity/unslop)

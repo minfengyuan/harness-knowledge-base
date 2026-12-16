@@ -55,7 +55,7 @@ Launch a fresh `code-reviewer` and **end your turn**:
 
 ```sh
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent codex --model gpt-6.2-sol --effort xhigh \
+  --agent codex --model gpt-6.3-astra --effort high \
   --task-title "review-r1" --spec-file "$RUN_DIR/specs/review-r1.md" --json
 ```
 
@@ -83,7 +83,7 @@ Read `$RUN_DIR/review-r1.md` (Round 1) or `$RUN_DIR/diag-r<N>.md` (Round 2+):
 
 ```sh
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent codex --model gpt-6.2-sol --effort medium \
+  --agent codex --model gpt-6.2-sol --effort high \
   --task-title "worker-be-r1" --spec-file "$RUN_DIR/specs/worker-be-r1.md" --json
 ```
 
@@ -103,7 +103,7 @@ End your turn. When all active workers report `worker_done`, transition to `VERI
 
 ```sh
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent pi --model group/cheap-model --effort high \
+  --agent pi --model group/cheap-model --effort low \
   --task-title "verify-r1" --spec-file "$RUN_DIR/specs/verify-r1.md" --json
 ```
 
@@ -132,7 +132,7 @@ Launch a **fresh** `code-reviewer` and **end your turn**:
 
 ```sh
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent codex --model gpt-6.2-sol --effort xhigh \
+  --agent codex --model gpt-6.3-astra --effort high \
   --task-title "diag-r<N>" --spec-file "$RUN_DIR/specs/diag-r<N>.md" --json
 ```
 

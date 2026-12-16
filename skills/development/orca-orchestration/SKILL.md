@@ -36,12 +36,12 @@ Each role has a prompt file in `roles/<role>.md` and default Orca launch flags (
 
 | Role | Default launch flags | Lifecycle | Use for | Never use for |
 | --- | --- | --- | --- | --- |
-| `researcher` | `--agent pi --model group/cheap-model --effort high` | Fresh | Parallel read-only code search, doc/PDF reading, audio/video understanding, web retrieval | Editing files or running builds |
+| `researcher` | `--agent pi --model group/cheap-model --effort high` | Fresh | Parallel read-only code search, doc/PDF/image reading, web retrieval (switch to `--agent antigravity --model gemini-4-neon` for native audio/video understanding) | Editing files or running builds |
 | `plan-reviewer` | `--agent codex --model gpt-6.3-astra --effort xhigh` | Fresh | Verifying plan assumptions against the codebase; reviewing architecture, scope, and risks | Editing files or implementing |
-| `backend-worker` | `--agent codex --model gpt-6.2-sol --effort medium` | Reuse | Bounded backend implementation (APIs, services, data models, CLI/tooling), bug fixes, and targeted unit checks | Frontend UI work, unowned files, or recursive delegation |
+| `backend-worker` | `--agent codex --model gpt-6.2-sol --effort high` | Reuse | Bounded backend implementation (APIs, services, data models, CLI/tooling), bug fixes, and targeted unit checks | Frontend UI work, unowned files, or recursive delegation |
 | `frontend-worker` | `--agent antigravity --model gemini-4-neon --effort high` | Reuse | Bounded frontend implementation (UI components, styling, client state, interactions), bug fixes, and UI checks | Backend/server work, unowned files, or recursive delegation |
-| `verifier` | `--agent pi --model group/cheap-model --effort high` | Reuse | Running type checks, linters (when requested), and test scripts; reporting factual pass/fail results | Modifying source code |
-| `code-reviewer` | `--agent codex --model gpt-6.2-sol --effort xhigh` | Fresh | Independent diff, caller, and test review for bugs, edge cases, lifecycle, and security | Applying fixes |
+| `verifier` | `--agent pi --model group/cheap-model --effort low` | Reuse | Running type checks, linters (when requested), and test scripts; reporting factual pass/fail results | Modifying source code |
+| `code-reviewer` | `--agent codex --model gpt-6.3-astra --effort high` | Fresh | Independent diff, caller, and test review for bugs, edge cases, lifecycle, and security | Applying fixes |
 
 ## Orchestration Rules
 
@@ -174,7 +174,7 @@ Write specs for `backend-worker` and/or `frontend-worker` with disjoint file own
 ```sh
 d=$(mktemp -d)
 ORCA orchestration worker-start --environment local --worktree current \
-  --agent codex --model gpt-6.2-sol --effort medium \
+  --agent codex --model gpt-6.2-sol --effort high \
   --task-title "worker-be" --spec-file "$RUN_DIR/specs/worker-be.md" >"$d/be.out" 2>"$d/be.err" & p1=$!
 ORCA orchestration worker-start --environment local --worktree current \
   --agent antigravity --model gemini-4-neon --effort high \
@@ -192,7 +192,7 @@ Run `verifier` first so type errors and failing tests are caught cheaply before 
 
 ```sh
 ORCA orchestration worker-start --environment local --worktree current \
-  --agent pi --model group/cheap-model --effort high \
+  --agent pi --model group/cheap-model --effort low \
   --task-title "verify-r1" --spec-file "$RUN_DIR/specs/verify-r1.md"
 ```
 
@@ -204,7 +204,7 @@ Once `verifier` passes, launch a fresh `code-reviewer` with the requirements, di
 
 ```sh
 ORCA orchestration worker-start --environment local --worktree current \
-  --agent codex --model gpt-6.2-sol --effort xhigh \
+  --agent codex --model gpt-6.3-astra --effort high \
   --task-title "review-r1" --spec-file "$RUN_DIR/specs/review-r1.md"
 ```
 

@@ -1,9 +1,9 @@
 ---
 name: verifier
-description: Verification runner using Pi (group/cheap-model, high effort) for running type checks and test scripts.
+description: Verification runner using Pi (group/cheap-model, low effort) for running type checks and test scripts.
 agent: pi
 model: group/cheap-model
-effort: high
+effort: low
 lifecycle: reuse
 ---
 

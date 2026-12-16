@@ -1,7 +1,7 @@
 name = "worker"
 description = "Implementation agent for authorized tasks and directions, with narrow edits and targeted verification."
 model = "gpt-6.2-sol"
-model_reasoning_effort = "medium"
+model_reasoning_effort = "high"
 sandbox_mode = "workspace-write"
 
 developer_instructions = """

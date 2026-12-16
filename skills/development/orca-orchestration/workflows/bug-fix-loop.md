@@ -56,7 +56,7 @@ Start `verifier` (and optional `researcher` in parallel from one shell command p
 ```sh
 d=$(mktemp -d)
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent pi --model group/cheap-model --effort high \
+  --agent pi --model group/cheap-model --effort low \
   --task-title "repro-r1" --spec-file "$RUN_DIR/specs/repro-r1.md" --json >"$d/repro.out" 2>"$d/repro.err" & p1=$!
 # Optional parallel researcher:
 # ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
@@ -115,7 +115,7 @@ Launch a **fresh** `code-reviewer` and **end your turn**:
 
 ```sh
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent codex --model gpt-6.2-sol --effort xhigh \
+  --agent codex --model gpt-6.3-astra --effort high \
   --task-title "diag-r<N>" --spec-file "$RUN_DIR/specs/diag-r<N>.md" --json
 ```
 

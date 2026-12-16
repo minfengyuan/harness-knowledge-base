@@ -26,7 +26,7 @@ Delegate only when it provides a clear benefit:
 
 | Template | Use for | Never use for |
 | --- | --- | --- |
-| `researcher` | Parallel read-only code search, doc/PDF reading, audio/video understanding, web retrieval | Editing files or running builds |
+| `researcher` | Parallel read-only code search, doc/PDF/image reading, web retrieval (switch to Gemini / `agy` for native audio/video understanding) | Editing files or running builds |
 | `plan-reviewer` | Verifying plan assumptions against the codebase; reviewing architecture, scope, and risks | Editing files or implementing |
 | `backend-worker` | Bounded backend implementation (APIs, services, data models, CLI/tooling), bug fixes, and targeted unit checks | Frontend UI work, unowned files, or recursive delegation |
 | `frontend-worker` | Bounded frontend implementation (UI components, styling, client state, interactions), bug fixes, and UI checks | Backend/server work, unowned files, or recursive delegation |

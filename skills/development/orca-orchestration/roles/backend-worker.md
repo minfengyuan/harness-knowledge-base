@@ -1,9 +1,9 @@
 ---
 name: backend-worker
-description: Backend coding worker using Codex (gpt-6.2-sol, medium effort) for bounded server, API, data, and tooling implementation, debugging, and verification.
+description: Backend coding worker using Codex (gpt-6.2-sol, high effort) for bounded server, API, data, and tooling implementation, debugging, and verification.
 agent: codex
 model: gpt-6.2-sol
-effort: medium
+effort: high
 lifecycle: reuse
 ---
 

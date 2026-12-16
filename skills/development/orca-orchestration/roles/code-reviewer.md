@@ -1,9 +1,9 @@
 ---
 name: code-reviewer
-description: Read-only code reviewer using Codex (gpt-6.2-sol, xhigh effort) for thorough bug, edge-case, security, and design review.
+description: Read-only code reviewer using Codex (gpt-6.3-astra, high effort) for thorough bug, edge-case, security, and design review.
 agent: codex
-model: gpt-6.2-sol
-effort: xhigh
+model: gpt-6.3-astra
+effort: high
 lifecycle: fresh
 ---
 

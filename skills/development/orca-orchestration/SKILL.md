@@ -59,6 +59,7 @@ Each role has a prompt file in `roles/<role>.md` and default Orca launch flags (
 - **Reuse vs fresh judgment**:
   - Reuse `backend-worker`, `frontend-worker`, and `verifier` across rounds with `ORCA orchestration send --to dispatch:<dispatch_id> --body-file <path>` so they keep context (`send` automatically reopens a closed resumable worker when needed).
   - Launch a fresh `code-reviewer` via `worker-start` for every `REVIEW` or `DIAGNOSE` step so it evaluates the latest diff and evidence without prior-round anchoring.
+- **Blocker-only review rework**: Only verified `blocker` findings (per `roles/code-reviewer.md`) trigger a review rework round, unless the user explicitly asks to fix `major`/`minor` findings too. When a review contains both `blocker` and `major`/`minor` items, scope rework strictly to verified `blocker` items and record unfixed `major`/`minor` items as non-blocking notes in the final user report.
 - **Cleanup**: Finished workers without `--keep-open` close on their own once settled. At completion, run `ORCA orchestration worker-list --environment local --run <orca_run_id>` and follow any `next` action (`worker-release` or `worker-stop`). Release any new-worktree or kept-open workers that the user no longer needs. Never run a broad `terminal close` on orchestration workers.
 
 ## Fixed Workflows (Playbooks)
@@ -212,9 +213,9 @@ End your turn and wait for findings.
 
 ### 6. Fix Loop
 
-If `verifier` fails or `code-reviewer` reports blockers:
+If `verifier` fails or `code-reviewer` reports verified `blocker` findings (do not rework `major`/`minor` findings unless the user explicitly requested it):
 
-1. Write the concrete failure evidence and smallest repair scope to `$RUN_DIR/specs/fix-r<N>.md`.
+1. Write only the concrete failure evidence or verified `blocker` list and smallest repair scope to `$RUN_DIR/specs/fix-r<N>.md`.
 2. Reuse the owning worker via `send`:
    ```sh
    ORCA orchestration send --to dispatch:<worker_dispatch_id> --body-file "$RUN_DIR/specs/fix-r<N>.md"
@@ -225,7 +226,7 @@ If `verifier` fails or `code-reviewer` reports blockers:
 
 ### 7. Accept and Cleanup
 
-Inspect the final `git diff` and verification output in the coordinator. Run `ORCA orchestration worker-list --environment local --run <orca_run_id>` (or without `--run` if single-run) and follow any `next` cleanup actions (`worker-release` / `worker-stop`), then report the verified outcome to the user.
+Inspect the final `git diff` and verification output in the coordinator. Run `ORCA orchestration worker-list --environment local --run <orca_run_id>` (or without `--run` if single-run) and follow any `next` cleanup actions (`worker-release` / `worker-stop`), then report the verified outcome (including any unfixed `major`/`minor` review notes as non-blocking follow-ups) to the user.
 
 ## Spec File Template
 

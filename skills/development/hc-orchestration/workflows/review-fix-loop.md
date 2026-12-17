@@ -52,21 +52,23 @@ hc run --bg --name review-r1 --cwd "$REPO" code-reviewer \
   "Goal: Review <diff/branch/file scope> for bugs, edge cases, lifecycle issues, security, and test gaps.
 Context: Repo $REPO. Inspect git diff and surrounding callers/tests.
 Ownership: Read-only; no subagents.
-Stop when: Report written to $RUN_DIR/review-r1.md with severity (blocker / major / minor), exact file:line refs, and concrete evidence.
+Stop when: Report written to $RUN_DIR/review-r1.md with severity (blocker / major / minor per templates/code-reviewer.md), exact file:line refs, and concrete evidence; list unverified concerns under Questions / Risks.
 Report: hc send $HC_TERMINAL_ID \"review-r1 done: $RUN_DIR/review-r1.md\""
 hc wait review-r1
 ```
 
 After reading `$RUN_DIR/review-r1.md`:
 1. Immediately clean up the reviewer terminal: `hc kill review-r1 && hc rm review-r1` (set `terminals["code-reviewer"] = null` in `state.json`).
-2. If there are **no blocking or actionable defects**, transition directly to **Step 6 (`ACCEPT_AND_CLEANUP`)**.
+2. If there are **no verified `blocker` findings** (unless the user explicitly asked to fix `major`/`minor` items), transition directly to **Step 6 (`ACCEPT_AND_CLEANUP`)** and include any `major`/`minor` items as non-blocking notes in the final report.
 3. Otherwise update `state.json` (`state: "PLAN"`), append event to `events.jsonl`, and proceed to `PLAN`.
 
 ### 2. `PLAN` (Main Thread)
 
 In the main thread, read `$RUN_DIR/review-r1.md` (Round 1) or `$RUN_DIR/diag-r<N>.md` (Round 2+):
 
-1. Triage findings: keep verified defects and root-cause fixes; drop false positives and unrequested refactors.
+1. Triage findings:
+   - Round 1 (`review-r1.md`): keep **only verified `blocker` findings** (unless the user explicitly requested fixing `major`/`minor` items); drop false positives, unrequested refactors, and non-blocking `major`/`minor` suggestions (save non-blocking items for the final report).
+   - Round 2+ (`diag-r<N>.md`): keep the verified root-cause fix for the verification failure.
 2. Check the **high-risk circuit breaker** (data deletion, breaking public APIs, auth/permission boundary changes, external side effects). If triggered, transition to `ESCALATED` and ask the user.
 3. Split work cleanly into strictly disjoint file/directory ownership for `backend-worker` and/or `frontend-worker` (or use separate git worktrees via `--cwd`).
 4. Write `$RUN_DIR/plan-r<N>.md` with:
@@ -164,4 +166,4 @@ After reading `$RUN_DIR/diag-r<N>.md`:
    hc kill <slug> && hc rm <slug>
    ```
 4. Update `state.json` (`state: "ACCEPT_AND_CLEANUP"`, `status: "completed"`, all terminal slots `null`) and append the final event to `events.jsonl`.
-5. Report to the user: rounds executed, root causes fixed, files changed, exact verification commands/results, and the `$RUN_DIR` path for audit trail.
+5. Report to the user: rounds executed, root causes/blockers fixed, files changed, exact verification commands/results, any unfixed `major`/`minor` findings as non-blocking follow-ups, and the `$RUN_DIR` path for audit trail.

@@ -115,17 +115,17 @@ Immediately run `hc kill diag-r<N> && hc rm diag-r<N>` after reading `$RUN_DIR/d
 
 ### 6. `REVIEW` (Fresh `code-reviewer`)
 
-Launch a **fresh** `code-reviewer` (`review-r<N>`) with requirements, `$RUN_DIR/verify-r<N>.md` (passed), and current `git diff`, writing findings to `$RUN_DIR/review-r<N>.md`.
+Launch a **fresh** `code-reviewer` (`review-r<N>`) with requirements, `$RUN_DIR/verify-r<N>.md` (passed), and current `git diff`, writing findings to `$RUN_DIR/review-r<N>.md` using the `blocker` / `major` / `minor` criteria in `../templates/code-reviewer.md`.
 
 Immediately run `hc kill review-r<N> && hc rm review-r<N>` after reading `$RUN_DIR/review-r<N>.md`:
-- **No blockers**: transition to **Step 7 (`ACCEPT_AND_CLEANUP`)**.
-- **Blockers found**:
+- **No verified blockers** (even if `major`/`minor` suggestions exist, unless the user explicitly asked to fix them): transition to **Step 7 (`ACCEPT_AND_CLEANUP`)** and include non-blocking `major`/`minor` items in the final report.
+- **Verified blockers found**:
   - If `round >= max_rounds`: transition to `ESCALATED`.
-  - Otherwise increment `round`, draft `$RUN_DIR/plan-r<N>.md` in the main thread (`PLAN`), and loop back to **Step 3 (`IMPLEMENT`)**.
+  - Otherwise increment `round`, draft `$RUN_DIR/plan-r<N>.md` in the main thread (`PLAN`) targeting **only verified `blocker` findings** (exclude `major`/`minor` items and save them for the final report), and loop back to **Step 3 (`IMPLEMENT`)**.
 
 ### 7. `ACCEPT_AND_CLEANUP`
 
 1. Inspect the final `git diff` and verification output in the main thread.
 2. Kill and remove every remaining active terminal recorded in `state.json`.
 3. Update `state.json` (`state: "ACCEPT_AND_CLEANUP"`, `status: "completed"`) and append the final event to `events.jsonl`.
-4. Report the verified feature summary, files changed, checks run, and `$RUN_DIR` path to the user.
+4. Report the verified feature summary, files changed, checks run, any unfixed `major`/`minor` review notes as non-blocking follow-ups, and the `$RUN_DIR` path to the user.

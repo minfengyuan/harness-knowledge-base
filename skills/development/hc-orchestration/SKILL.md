@@ -44,6 +44,7 @@ If `hc templates` lists extra role templates, route to them by their `descriptio
 - **Event-driven waits only**: Use `hc wait --children any`, `hc wait --children all`, or `hc wait <slug>`. Never `sleep` or poll in a loop. On `reason: timeout`, inspect with `hc get`/`hc read` or wait again.
 - **Blocked or error handling**: When a child reports `blocked` or `error`, run `hc read <slug>` and ask the user before approving permissions or answering dialogs. Never bypass a prompt with `hc send --force`.
 - **Reuse vs fresh judgment**: Reuse an existing `backend-worker` or `frontend-worker` via `hc send <slug>` for fix iterations so it keeps its context. Use a fresh `code-reviewer` for independent post-fix review when the change is consequential.
+- **Blocker-only review rework**: Only verified `blocker` findings (per `templates/code-reviewer.md`) trigger a review rework round, unless the user explicitly asks to fix `major`/`minor` findings too. When a review contains both `blocker` and `major`/`minor` items, scope rework strictly to verified `blocker` items and record unfixed `major`/`minor` items as non-blocking notes in the final user report.
 - **Cleanup**: Once results are accepted, kill and remove only the terminals you started (`hc kill <slug> && hc rm <slug>`). Leave the user's pre-existing terminals untouched.
 
 ## Fixed Workflows (Playbooks)
@@ -167,15 +168,15 @@ hc wait review
 
 ### 6. Fix Loop
 
-If `verifier` fails or `code-reviewer` reports blockers:
+If `verifier` fails or `code-reviewer` reports verified `blocker` findings (do not rework `major`/`minor` findings unless the user explicitly requested it):
 
-1. Send the concrete failure output or blocker list to the owning `backend-worker` or `frontend-worker` via `hc send <worker-slug> "<evidence and smallest repair scope>"`.
+1. Send only the concrete failure output or verified `blocker` list to the owning `backend-worker` or `frontend-worker` via `hc send <worker-slug> "<evidence and smallest repair scope>"`.
 2. Re-run `verifier` after the fix.
 3. Re-run `code-reviewer` if the repair changed behavior or touched sensitive logic.
 
 ### 7. Accept and Cleanup
 
-Inspect the final `git diff` and verification output in the main thread. Once satisfied, clean up every child terminal started during the task (`hc kill <t> && hc rm <t>`) and report the verified outcome to the user.
+Inspect the final `git diff` and verification output in the main thread. Once satisfied, clean up every child terminal started during the task (`hc kill <t> && hc rm <t>`) and report the verified outcome (including any unfixed `major`/`minor` review notes as non-blocking follow-ups) to the user.
 
 ## Brief Template
 

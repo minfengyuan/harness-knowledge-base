@@ -113,17 +113,17 @@ Launch a **fresh** `code-reviewer` via `worker-start` and **end your turn**. Whe
 
 ### 6. `REVIEW` (Fresh `code-reviewer`)
 
-Write `$RUN_DIR/specs/review-r<N>.md` combining `../roles/code-reviewer.md` with requirements, `$RUN_DIR/verify-r<N>.md` (passed), and current `git diff`, writing findings to `$RUN_DIR/review-r<N>.md`.
+Write `$RUN_DIR/specs/review-r<N>.md` combining `../roles/code-reviewer.md` with requirements, `$RUN_DIR/verify-r<N>.md` (passed), and current `git diff`, writing findings to `$RUN_DIR/review-r<N>.md` using the `blocker` / `major` / `minor` criteria in `../roles/code-reviewer.md`.
 
 Launch a **fresh** `code-reviewer` via `worker-start` and **end your turn**. When Orca wakes you with `worker_done`, read `$RUN_DIR/review-r<N>.md` and clear `dispatches["code-reviewer"] = null`:
-- **No blockers**: transition to **Step 7 (`ACCEPT_AND_CLEANUP`)**.
-- **Blockers found**:
+- **No verified blockers** (even if `major`/`minor` suggestions exist, unless the user explicitly asked to fix them): transition to **Step 7 (`ACCEPT_AND_CLEANUP`)** and include non-blocking `major`/`minor` items in the final report.
+- **Verified blockers found**:
   - If `round >= max_rounds`: transition to `ESCALATED`.
-  - Otherwise increment `round`, draft `$RUN_DIR/plan-r<N>.md` in the coordinator (`PLAN`), and loop back to **Step 3 (`IMPLEMENT`)**.
+  - Otherwise increment `round`, draft `$RUN_DIR/plan-r<N>.md` in the coordinator (`PLAN`) targeting **only verified `blocker` findings** (exclude `major`/`minor` items and save them for the final report), and loop back to **Step 3 (`IMPLEMENT`)**.
 
 ### 7. `ACCEPT_AND_CLEANUP`
 
 1. Inspect the final `git diff` and verification output in the coordinator.
 2. Check `ORCA orchestration worker-list --environment local --run "$ORCA_RUN_ID"` and follow any `next` cleanup actions (`worker-release` / `worker-stop`).
 3. Update `state.json` (`state: "ACCEPT_AND_CLEANUP"`, `status: "completed"`) and append the final event to `events.jsonl`.
-4. Report the verified feature summary, files changed, checks run, and `$RUN_DIR` path to the user.
+4. Report the verified feature summary, files changed, checks run, any unfixed `major`/`minor` review notes as non-blocking follow-ups, and the `$RUN_DIR` path to the user.

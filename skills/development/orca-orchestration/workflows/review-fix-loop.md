@@ -49,7 +49,7 @@ Set `RUN_DIR=/tmp/orca-workflows/<repo-slug>-<YYYYMMDD-HHMMSS>` and `REPO=/abs/p
 
 ### 1. `REVIEW` (Round 1 — Fresh `code-reviewer`)
 
-Write `$RUN_DIR/specs/review-r1.md` combining `../roles/code-reviewer.md` with the review brief (target diff/branch/files, `$REPO`, read-only constraint, deliverable `$RUN_DIR/review-r1.md` with severity `blocker / major / minor` and exact `file:line` citations).
+Write `$RUN_DIR/specs/review-r1.md` combining `../roles/code-reviewer.md` with the review brief (target diff/branch/files, `$REPO`, read-only constraint, deliverable `$RUN_DIR/review-r1.md` with severity `blocker` / `major` / `minor` per `../roles/code-reviewer.md`, exact `file:line` citations, and unverified concerns separated under `Questions / Risks`).
 
 Launch a fresh `code-reviewer` and **end your turn**:
 
@@ -61,14 +61,16 @@ ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --workt
 
 When Orca wakes you with `worker_done`:
 1. Read `$RUN_DIR/review-r1.md` and clear `dispatches["code-reviewer"] = null` in `state.json` (Orca auto-closes the settled worker).
-2. If there are **no blocking or actionable defects**, transition directly to **Step 6 (`ACCEPT_AND_CLEANUP`)**.
+2. If there are **no verified `blocker` findings** (unless the user explicitly asked to fix `major`/`minor` items), transition directly to **Step 6 (`ACCEPT_AND_CLEANUP`)** and include any `major`/`minor` items as non-blocking notes in the final report.
 3. Otherwise update `state.json` (`state: "PLAN"`), append event to `events.jsonl`, and proceed to `PLAN`.
 
 ### 2. `PLAN` (Coordinator)
 
 Read `$RUN_DIR/review-r1.md` (Round 1) or `$RUN_DIR/diag-r<N>.md` (Round 2+):
 
-1. Triage findings: keep verified defects and root-cause fixes; drop false positives and unrequested refactors.
+1. Triage findings:
+   - Round 1 (`review-r1.md`): keep **only verified `blocker` findings** (unless the user explicitly requested fixing `major`/`minor` items); drop false positives, unrequested refactors, and non-blocking `major`/`minor` suggestions (save non-blocking items for the final report).
+   - Round 2+ (`diag-r<N>.md`): keep the verified root-cause fix for the verification failure.
 2. Check the **high-risk circuit breaker** (data deletion, breaking public APIs, auth/permission boundary changes, external side effects). If triggered, transition to `ESCALATED` and ask the user.
 3. Split work into strictly disjoint file/directory ownership for `backend-worker` and/or `frontend-worker` (or use `--worktree new-child --name <slug>` if edits could collide).
 4. Write `$RUN_DIR/plan-r<N>.md` with:
@@ -149,4 +151,4 @@ When Orca wakes you with `worker_done`:
    ORCA orchestration worker-list --environment local --run "$ORCA_RUN_ID"
    ```
 4. Update `state.json` (`state: "ACCEPT_AND_CLEANUP"`, `status: "completed"`) and append the final event to `events.jsonl`.
-5. Report to the user: rounds executed, root causes fixed, files changed, exact verification commands/results, and the `$RUN_DIR` path for audit trail.
+5. Report to the user: rounds executed, root causes/blockers fixed, files changed, exact verification commands/results, any unfixed `major`/`minor` findings as non-blocking follow-ups, and the `$RUN_DIR` path for audit trail.

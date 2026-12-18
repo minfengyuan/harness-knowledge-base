@@ -26,8 +26,8 @@ Delegate only when it provides a clear benefit:
 
 | Template | Use for | Never use for |
 | --- | --- | --- |
-| `researcher` | Parallel read-only code search, doc/PDF/image reading, web retrieval (switch to Gemini / `agy` for native audio/video understanding) | Editing files or running builds |
-| `plan-reviewer` | Verifying plan assumptions against the codebase; reviewing architecture, scope, and risks | Editing files or implementing |
+| `researcher` | Parallel read-only code search, doc/PDF/image reading, web retrieval (switch to `agy --model gemini-4-neon --effort high` for native audio/video, or `gpt-6.2-sol` / `gemini-4-neon` for deep cross-module architecture or dense spec synthesis) | Editing files or running builds |
+| `plan-reviewer` | Verifying plan assumptions against the codebase; reviewing architecture, scope, and risks (`high` reasoning by default; use `xhigh` for high-risk or cross-system architecture) | Editing files or implementing |
 | `backend-worker` | Bounded backend implementation (APIs, services, data models, CLI/tooling), bug fixes, and targeted unit checks | Frontend UI work, unowned files, or recursive delegation |
 | `frontend-worker` | Bounded frontend implementation (UI components, styling, client state, interactions), bug fixes, and UI checks | Backend/server work, unowned files, or recursive delegation |
 | `verifier` | Running type checks, linters (when requested), and test scripts; reporting factual pass/fail results | Modifying source code |
@@ -38,7 +38,7 @@ If `hc templates` lists extra role templates, route to them by their `descriptio
 ## Orchestration Rules
 
 - **Flat star topology**: Only the main terminal starts and cleans up child terminals. Instruct every child not to spawn subagents.
-- **Single-writer ownership**: Assign strictly disjoint file or directory ownership to concurrent `backend-worker` / `frontend-worker` terminals, or isolate each in its own git worktree (`--cwd <worktree>`). Keep the main thread read-only on worker-owned files until the worker finishes.
+- **Single-writer ownership**: Assign strictly disjoint file or directory ownership to concurrent `backend-worker` / `frontend-worker` terminals, or isolate each in its own git worktree (`--cwd <worktree>`). Finalize shared contracts/types/root configs in the main thread first, or assign them exclusively to `backend-worker`. Keep the main thread read-only on worker-owned files until the worker finishes. If workers ran in isolated git worktrees, merge/integrate their changes into `$REPO` before running `VERIFY` or `REVIEW`.
 - **Self-contained brief**: Include the outcome, relevant files/context, exact write ownership (or read-only constraint), stop conditions, and the reporting command (`hc send $HC_TERMINAL_ID` when set). If a brief is long, write it to a scratch file and pass the path in the launch message.
 - **Check launch readiness**: Launch with `hc run --bg --name <slug> --cwd <repo-path> <template> "<brief>"`. Check `first_message.sent`; if `false`, run `hc read <slug>` to resolve any startup dialog before running `hc send <slug>`.
 - **Event-driven waits only**: Use `hc wait --children any`, `hc wait --children all`, or `hc wait <slug>`. Never `sleep` or poll in a loop. On `reason: timeout`, inspect with `hc get`/`hc read` or wait again.
@@ -88,6 +88,7 @@ When a task calls for a strict, repeatable multi-agent loop, read the matching p
   },
   "last_error_fingerprint": null,
   "same_error_streak": 0,
+  "reviewed_once": false,
   "updated_at": "2026-12-03T17:25:00+08:00"
 }
 ```
@@ -106,8 +107,8 @@ When a task calls for a strict, repeatable multi-agent loop, read the matching p
 5. **Autonomy and circuit breakers**:
    - Advance states automatically after planning fixes in the main thread; do not pause between rounds by default.
    - Immediately set `status: "escalated"` in `state.json`, append an escalation event to `events.jsonl`, preserve artifacts, and ask the user if any of these occur:
-     1. `round > max_rounds` (default `3`, unless overridden by the user).
-     2. `same_error_streak >= 2` (the same normalized `error_fingerprint` fails two consecutive rounds).
+     1. `round >= max_rounds` when a `VERIFY` failure or blocker `REVIEW` would require another round (default `3` for fix loops, `4` for `feature-delivery`, unless overridden by the user).
+     2. `same_error_streak >= 2` (the same normalized `error_fingerprint` fails two consecutive `VERIFY` rounds; reset `last_error_fingerprint` to `null` and `same_error_streak` to `0` whenever `VERIFY` passes).
      3. The fix plan requires high-risk actions (deleting data, breaking public APIs, changing auth/permission boundaries, or external side effects).
      4. Any child terminal reports `blocked` or `error` requiring human input or permission.
 

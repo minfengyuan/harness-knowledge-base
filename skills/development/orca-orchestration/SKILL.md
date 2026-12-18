@@ -28,7 +28,7 @@ Never substitute a non-Orca subagent tool when the user asked for Orca orchestra
 Delegate only when it gives a clear benefit:
 
 - **Orchestrate** when you need parallel discovery across code/docs/web/media, independent plan or diff review, context isolation for a large implementation, cross-agent delegation (for example, Codex or Pi from another agent), or low-cost `verifier` runs for type checks and tests.
-- **Skip** for single-file edits, quick symbol lookups, or tightly coupled changes that the coordinator can finish and verify faster directly.
+- **Skip** for single-file edits, quick symbol lookups, lightweight read-only code searches that the coordinator's own subagents can answer faster, or tightly coupled changes that the coordinator can finish and verify faster directly.
 
 ## Role Routing
 
@@ -36,8 +36,8 @@ Each role has a prompt file in `roles/<role>.md` and default Orca launch flags (
 
 | Role | Default launch flags | Lifecycle | Use for | Never use for |
 | --- | --- | --- | --- | --- |
-| `researcher` | `--agent pi --model group/cheap-model --effort high` | Fresh | Parallel read-only code search, doc/PDF/image reading, web retrieval (switch to `--agent antigravity --model gemini-4-neon` for native audio/video understanding) | Editing files or running builds |
-| `plan-reviewer` | `--agent codex --model gpt-6.3-astra --effort xhigh` | Fresh | Verifying plan assumptions against the codebase; reviewing architecture, scope, and risks | Editing files or implementing |
+| `researcher` | `--agent pi --model group/cheap-model --effort high` | Fresh | Parallel read-only code search, doc/PDF/image reading, web retrieval (switch to `--agent antigravity --model gemini-4-neon --effort high` for native audio/video, or upgrade to `--agent codex --model gpt-6.2-sol --effort medium` / `gemini-4-neon` for deep cross-module architecture or dense spec synthesis) | Editing files or running builds |
+| `plan-reviewer` | `--agent codex --model gpt-6.3-astra --effort high` | Fresh | Verifying plan assumptions against the codebase; reviewing architecture, scope, and risks (raise to `--effort xhigh` for high-risk or cross-system architecture) | Editing files or implementing |
 | `backend-worker` | `--agent codex --model gpt-6.2-sol --effort high` | Reuse | Bounded backend implementation (APIs, services, data models, CLI/tooling), bug fixes, and targeted unit checks | Frontend UI work, unowned files, or recursive delegation |
 | `frontend-worker` | `--agent antigravity --model gemini-4-neon --effort high` | Reuse | Bounded frontend implementation (UI components, styling, client state, interactions), bug fixes, and UI checks | Backend/server work, unowned files, or recursive delegation |
 | `verifier` | `--agent pi --model group/cheap-model --effort low` | Reuse | Running type checks, linters (when requested), and test scripts; reporting factual pass/fail results | Modifying source code |
@@ -47,17 +47,19 @@ Each role has a prompt file in `roles/<role>.md` and default Orca launch flags (
 
 - **Flat star topology**: Only the coordinator starts, messages, and cleans up workers. Instruct every worker not to spawn subagents.
 - **Single-writer ownership and worktrees**:
-  - Give concurrent `backend-worker` / `frontend-worker` workers strictly disjoint file or directory ownership in `--worktree current`, or isolate them in separate Git worktrees via `--worktree new-child --name <slug>`.
+  - Give concurrent `backend-worker` / `frontend-worker` workers strictly disjoint file or directory ownership in `--worktree current`, or isolate them in separate Git worktrees via `--worktree new-child --name <slug>`. Finalize shared contracts/types/root configs in the coordinator first, or assign them exclusively to `backend-worker`.
   - Keep the coordinator read-only on worker-owned files until the worker settles.
+  - If workers ran in isolated `--worktree new-child` worktrees, merge/integrate their changes into `--worktree current` before running `VERIFY` or `REVIEW`.
   - Always pass `--environment local` for local Runs and starts so a paired server setting does not redirect commands unexpectedly.
+  - Note that `--agent pi` does not expose a `--tools` allowlist via `worker-start`, so read-only enforcement for Orca `researcher` and `verifier` workers relies on prompt discipline.
 - **File-backed specs only (no heredocs)**: Write multiline specs and follow-up messages to files with your file tool (for example, `$RUN_DIR/specs/<step>.md`), then pass `--spec-file <path>` or `--body-file <path>`. Never use `<<` heredocs or `<<<` here-strings. If `worker-start`, `send`, or `reply` fails, follow what the CLI prints and keep the file unchanged; do not blindly retry with a new ID.
 - **Event-driven waits only**: Never poll, `sleep`, or run watch scripts. Start your worker (or a parallel batch of up to ~4 independent workers from one shell command per `references/parallel-start.md`), record the returned `run_id` / `task_id` / `dispatch_id`, and **end your turn**. Orca wakes you when mail arrives.
 - **Handle Orca wakes safely**:
   - `question`: Reply with `ORCA orchestration reply --id <message_id> --body "<answer>"` (or `--body-file`) when the answer follows from the task or user instructions; otherwise ask the user first.
-  - `worker_done`: Read the worker's summary and artifact file, then advance the workflow. Remember: a test failure or review blocker is a factual result (`--outcome succeeded`), not a crashed Task.
+  - `worker_done`: Read the worker's summary and artifact file, then advance the workflow. When multiple workers were started in parallel, Orca wakes you as **each** worker settles: record each completed worker's result and **end your turn again** without advancing until every active worker in that batch has reported `worker_done`. Remember: a test failure or review blocker is a factual result (`--outcome succeeded`), not a crashed Task.
   - `escalation` (`lost`, `exited`, etc.): Run `ORCA orchestration worker-show --dispatch <dispatch_id>` first. If liveness is `unverifiable`, do **not** send mail or launch a duplicate retry—escalate the uncertainty to the user. Use `ORCA orchestration worker-read --dispatch <dispatch_id>` to inspect recent worker output (never read through raw terminal commands).
 - **Reuse vs fresh judgment**:
-  - Reuse `backend-worker`, `frontend-worker`, and `verifier` across rounds with `ORCA orchestration send --to dispatch:<dispatch_id> --body-file <path>` so they keep context (`send` automatically reopens a closed resumable worker when needed).
+  - Reuse `backend-worker`, `frontend-worker`, and `verifier` across rounds with `ORCA orchestration send --to dispatch:<dispatch_id> --subject "<topic>" --body-file <path>` so they keep context (`send` automatically reopens a closed resumable worker when needed; `--subject` is required).
   - Launch a fresh `code-reviewer` via `worker-start` for every `REVIEW` or `DIAGNOSE` step so it evaluates the latest diff and evidence without prior-round anchoring.
 - **Blocker-only review rework**: Only verified `blocker` findings (per `roles/code-reviewer.md`) trigger a review rework round, unless the user explicitly asks to fix `major`/`minor` findings too. When a review contains both `blocker` and `major`/`minor` items, scope rework strictly to verified `blocker` items and record unfixed `major`/`minor` items as non-blocking notes in the final user report.
 - **Cleanup**: Finished workers without `--keep-open` close on their own once settled. At completion, run `ORCA orchestration worker-list --environment local --run <orca_run_id>` and follow any `next` action (`worker-release` or `worker-stop`). Release any new-worktree or kept-open workers that the user no longer needs. Never run a broad `terminal close` on orchestration workers.
@@ -105,6 +107,7 @@ When a task calls for a strict, repeatable multi-agent loop, read the matching p
   },
   "last_error_fingerprint": null,
   "same_error_streak": 0,
+  "reviewed_once": false,
   "updated_at": "2026-12-14T16:25:00+08:00"
 }
 ```
@@ -118,14 +121,14 @@ When a task calls for a strict, repeatable multi-agent loop, read the matching p
 
 4. **Worker lifecycle policy**:
    - **Create a Run first** when running a Playbook: `ORCA orchestration run-create --environment local --objective "<workflow>: <goal>" --json`, and save `orca_run_id` in `state.json`.
-   - **Reuse (`backend-worker`, `frontend-worker`, `verifier`)**: Save `{dispatch_id, task_id, worktree}` in `state.json`. On Round 2+, send follow-up instructions via `ORCA orchestration send --to dispatch:<dispatch_id> --body-file "$RUN_DIR/specs/<step>.md"` and end your turn.
+   - **Reuse (`backend-worker`, `frontend-worker`, `verifier`)**: Save `{dispatch_id, task_id, worktree}` in `state.json`. On Round 2+, send follow-up instructions via `ORCA orchestration send --to dispatch:<dispatch_id> --subject "<step>" --body-file "$RUN_DIR/specs/<step>.md"` and end your turn.
    - **Fresh per round (`researcher`, `plan-reviewer`, `code-reviewer`)**: Start with `worker-start` (without `--keep-open`) for every step so each run starts clean without prior-round anchoring. After reading its report, clear its slot in `state.json` (set to `null` or `[]`); Orca auto-closes settled workers.
 
 5. **Autonomy and circuit breakers**:
    - On each wake, advance states automatically after planning fixes in the coordinator; do not pause between rounds by default.
    - Immediately set `status: "escalated"` in `state.json`, append an escalation event to `events.jsonl`, preserve artifacts, and ask the user if any of these occur:
-     1. `round > max_rounds` (default `3`, unless overridden by the user).
-     2. `same_error_streak >= 2` (the same normalized `error_fingerprint` fails two consecutive rounds).
+     1. `round >= max_rounds` when a `VERIFY` failure or blocker `REVIEW` would require another round (default `3` for fix loops, `4` for `feature-delivery`, unless overridden by the user).
+     2. `same_error_streak >= 2` (the same normalized `error_fingerprint` fails two consecutive `VERIFY` rounds; reset `last_error_fingerprint` to `null` and `same_error_streak` to `0` whenever `VERIFY` passes).
      3. The fix plan requires high-risk actions (deleting data, breaking public APIs, changing auth/permission boundaries, or external side effects).
      4. A worker asks a `question` requiring human authority, or triggers an `escalation` where `worker-show` reports `unverifiable` liveness or a non-recoverable stop.
 
@@ -162,9 +165,10 @@ Draft the plan in the coordinator. When assumptions, architecture, or failure mo
 
 ```sh
 ORCA orchestration worker-start --environment local --worktree current \
-  --agent codex --model gpt-6.3-astra --effort xhigh \
+  --agent codex --model gpt-6.3-astra --effort high \
   --task-title "plan-review" --spec-file "$RUN_DIR/specs/plan-review.md"
 ```
+*(Raise to `--effort xhigh` for high-risk or cross-system architecture.)*
 
 End your turn and wait for the review.
 
@@ -218,10 +222,10 @@ If `verifier` fails or `code-reviewer` reports verified `blocker` findings (do n
 1. Write only the concrete failure evidence or verified `blocker` list and smallest repair scope to `$RUN_DIR/specs/fix-r<N>.md`.
 2. Reuse the owning worker via `send`:
    ```sh
-   ORCA orchestration send --to dispatch:<worker_dispatch_id> --body-file "$RUN_DIR/specs/fix-r<N>.md"
+   ORCA orchestration send --to dispatch:<worker_dispatch_id> --subject "fix-r<N>" --body-file "$RUN_DIR/specs/fix-r<N>.md"
    ```
    End your turn and wait for its `worker_done`.
-3. Reuse `verifier` via `ORCA orchestration send --to dispatch:<verifier_dispatch_id> --body-file "$RUN_DIR/specs/verify-r<N>.md"` and end your turn.
+3. Reuse `verifier` via `ORCA orchestration send --to dispatch:<verifier_dispatch_id> --subject "verify-r<N>" --body-file "$RUN_DIR/specs/verify-r<N>.md"` and end your turn.
 4. Launch a fresh `code-reviewer` if the repair changed behavior or touched sensitive logic.
 
 ### 7. Accept and Cleanup

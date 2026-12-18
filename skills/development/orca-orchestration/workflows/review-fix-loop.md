@@ -16,7 +16,8 @@ INIT
                                                                                     └─> VERIFY (reused verifier)
                                                                                           ├─ PASS ──────────────────> ACCEPT_AND_CLEANUP
                                                                                           ├─ breaker tripped ───────> ESCALATED
-                                                                                          └─ FAIL ──────────────────> DIAGNOSE (Round N+1, fresh code-reviewer)
+                                                                                          ├─ FAIL (obvious surface) > PLAN (Round N+1, coordinator)
+                                                                                          └─ FAIL (unclear/repeat) ─> DIAGNOSE (Round N+1, fresh code-reviewer)
                                                                                                                         └─> PLAN (coordinator)
 ```
 
@@ -27,8 +28,8 @@ INIT
 | `INIT` | Coordinator | Create run dir + Orca Run + `state.json` | `state.json` | `REVIEW` |
 | `REVIEW` | `code-reviewer` | Fresh `worker-start`; auto-closes on settle | `review-r1.md` | `PLAN` or `ACCEPT_AND_CLEANUP` |
 | `PLAN` | Coordinator | Coordinator only | `plan-r<N>.md` | `IMPLEMENT` or `ESCALATED` |
-| `IMPLEMENT` | `backend-worker` / `frontend-worker` | Reuse via `send --to dispatch:<id>` on Round 2+ | Worker report | `VERIFY` or `ESCALATED` |
-| `VERIFY` | `verifier` | Reuse via `send --to dispatch:<id>` on Round 2+ | `verify-r<N>.md` | `ACCEPT_AND_CLEANUP`, `DIAGNOSE`, or `ESCALATED` |
+| `IMPLEMENT` | `backend-worker` / `frontend-worker` | Reuse via `send --to dispatch:<id> --subject "..."` on Round 2+ | Worker report | `VERIFY` or `ESCALATED` |
+| `VERIFY` | `verifier` | Reuse via `send --to dispatch:<id> --subject "..."` on Round 2+ | `verify-r<N>.md` | `ACCEPT_AND_CLEANUP`, `PLAN`, `DIAGNOSE`, or `ESCALATED` |
 | `DIAGNOSE` | `code-reviewer` | Fresh `worker-start`; auto-closes on settle | `diag-r<N>.md` | `PLAN` |
 | `ACCEPT_AND_CLEANUP` | Coordinator | Check `worker-list`, follow `next` (`worker-release`) | Final summary | Done (`status: "completed"`) |
 | `ESCALATED` | Coordinator | Preserve artifacts; pause for user | `state.json` | Wait for user (`status: "escalated"`) |
@@ -66,13 +67,13 @@ When Orca wakes you with `worker_done`:
 
 ### 2. `PLAN` (Coordinator)
 
-Read `$RUN_DIR/review-r1.md` (Round 1) or `$RUN_DIR/diag-r<N>.md` (Round 2+):
+Read `$RUN_DIR/review-r1.md` (Round 1), `$RUN_DIR/verify-r<N-1>.md` (Round 2+ fast-path surface error), or `$RUN_DIR/diag-r<N>.md` (Round 2+ diagnosed failure):
 
 1. Triage findings:
    - Round 1 (`review-r1.md`): keep **only verified `blocker` findings** (unless the user explicitly requested fixing `major`/`minor` items); drop false positives, unrequested refactors, and non-blocking `major`/`minor` suggestions (save non-blocking items for the final report).
-   - Round 2+ (`diag-r<N>.md`): keep the verified root-cause fix for the verification failure.
+   - Round 2+ (`verify-r<N-1>.md` or `diag-r<N>.md`): keep the verified root-cause fix for the verification failure.
 2. Check the **high-risk circuit breaker** (data deletion, breaking public APIs, auth/permission boundary changes, external side effects). If triggered, transition to `ESCALATED` and ask the user.
-3. Split work into strictly disjoint file/directory ownership for `backend-worker` and/or `frontend-worker` (or use `--worktree new-child --name <slug>` if edits could collide).
+3. Split work into strictly disjoint file/directory ownership for `backend-worker` and/or `frontend-worker` (finalize shared contracts/types/root configs in the coordinator first or assign them exclusively to `backend-worker`; or use `--worktree new-child --name <slug>` if edits could collide).
 4. Write `$RUN_DIR/plan-r<N>.md` with:
    - Target findings / root cause to fix.
    - Exact file ownership per worker.
@@ -91,13 +92,14 @@ ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --workt
 
 Record each worker's `{dispatch_id, task_id, worktree}` in `state.json`, then **end your turn**.
 
-- **Round 2+** (reuse existing workers to preserve context): Write `$RUN_DIR/specs/worker-be-r<N>.md` referencing `$RUN_DIR/plan-r<N>.md` and `$RUN_DIR/diag-r<N>.md`, then send:
+- **Round 2+** (reuse existing workers to preserve context): Write `$RUN_DIR/specs/worker-be-r<N>.md` referencing `$RUN_DIR/plan-r<N>.md` and `$RUN_DIR/diag-r<N>.md` (or `$RUN_DIR/verify-r<N-1>.md` on fast-path), then send:
 
 ```sh
-ORCA orchestration send --to dispatch:<backend_dispatch_id> --body-file "$RUN_DIR/specs/worker-be-r<N>.md"
+ORCA orchestration send --to dispatch:<backend_dispatch_id> \
+  --subject "worker-be-r<N>" --body-file "$RUN_DIR/specs/worker-be-r<N>.md"
 ```
 
-End your turn. When all active workers report `worker_done`, transition to `VERIFY`. If any worker triggers an unrecoverable `escalation` or a `question` requiring human authority, transition to `ESCALATED`.
+End your turn. When running multiple workers in parallel, record each `worker_done` as it arrives and end your turn again until all active workers settle. If workers ran in isolated `--worktree new-child` worktrees, merge/integrate their changes into `--worktree current` before starting `VERIFY`. When all active workers report `worker_done`, transition to `VERIFY`. If any worker triggers an unrecoverable `escalation` or a `question` requiring human authority, transition to `ESCALATED`.
 
 ### 4. `VERIFY` (Reused `verifier`)
 
@@ -114,21 +116,24 @@ Record `dispatches["verifier"]` in `state.json` and **end your turn**.
 - **Round 2+** (reuse existing `verifier`): Write `$RUN_DIR/specs/verify-r<N>.md` instructing it to re-run checks for `$RUN_DIR/plan-r<N>.md` and write `$RUN_DIR/verify-r<N>.md`, then send:
 
 ```sh
-ORCA orchestration send --to dispatch:<verifier_dispatch_id> --body-file "$RUN_DIR/specs/verify-r<N>.md"
+ORCA orchestration send --to dispatch:<verifier_dispatch_id> \
+  --subject "verify-r<N>" --body-file "$RUN_DIR/specs/verify-r<N>.md"
 ```
 
 End your turn. When Orca wakes you with `worker_done`, evaluate `$RUN_DIR/verify-r<N>.md`:
-- **PASS** (exit code 0, no skipped or masked failures): transition to **Step 6 (`ACCEPT_AND_CLEANUP`)**.
+- **PASS** (exit code 0, no skipped or masked failures): reset `last_error_fingerprint = null` and `same_error_streak = 0` in `state.json`, then transition to **Step 6 (`ACCEPT_AND_CLEANUP`)**.
 - **FAIL**:
   1. Compute a normalized `error_fingerprint` (for example, `<file>:<line>:<error-type>` or `<test-name>:<short-error>`).
   2. Update `same_error_streak`: if `error_fingerprint == last_error_fingerprint`, increment by 1; otherwise set to `1`.
   3. Check circuit breakers:
      - If `round >= max_rounds` OR `same_error_streak >= 2`: update `state.json` (`state: "ESCALATED"`, `status: "escalated"`), append event to `events.jsonl`, and ask the user how to proceed.
-  4. Otherwise increment `round` (`round = round + 1`), update `state.json` (`state: "DIAGNOSE"`), append event, and proceed to `DIAGNOSE`.
+  4. Otherwise increment `round` (`round = round + 1`) and route by failure type:
+     - **Obvious surface error on Round 1** (clear compile/typecheck/lint error, missing import, or single-file test assertion mismatch): skip `DIAGNOSE`, update `state.json` (`state: "PLAN"`), append event, and loop to **Step 2 (`PLAN`)** using `$RUN_DIR/verify-r<N-1>.md`.
+     - **Unclear root cause, cross-module regression, or repeat failure**: update `state.json` (`state: "DIAGNOSE"`), append event, and proceed to **Step 5 (`DIAGNOSE`)**.
 
-### 5. `DIAGNOSE` (Round 2+ — Fresh `code-reviewer`)
+### 5. `DIAGNOSE` (Round 2+ — Fresh `code-reviewer` in DIAGNOSE Mode)
 
-Write `$RUN_DIR/specs/diag-r<N>.md` combining `../roles/code-reviewer.md` with instructions to read `$RUN_DIR/verify-r<N-1>.md`, `$RUN_DIR/plan-r<N-1>.md`, and current `git diff` plus callers/tests in `$REPO`, writing evidence-backed root cause and concrete repair guidance to `$RUN_DIR/diag-r<N>.md`.
+Write `$RUN_DIR/specs/diag-r<N>.md` combining `../roles/code-reviewer.md` with explicit `[DIAGNOSE mode]` instructions: read `$RUN_DIR/verify-r<N-1>.md`, `$RUN_DIR/plan-r<N-1>.md`, and current `git diff` plus callers/tests in `$REPO` (read-only diagnostic commands allowed), and write `$RUN_DIR/diag-r<N>.md` using DIAGNOSE format (`Root Cause`, `Evidence` with `file:line` + trace, `Smallest Repair Guidance`; skip `blocker`/`major`/`minor` review ratings).
 
 Launch a **fresh** `code-reviewer` and **end your turn**:
 
@@ -145,7 +150,7 @@ When Orca wakes you with `worker_done`:
 ### 6. `ACCEPT_AND_CLEANUP`
 
 1. Inspect the final `git diff` and `$RUN_DIR/verify-r<N>.md` in the coordinator.
-2. *(Optional)* If the fix touched high-risk logic (auth, concurrency, data integrity), run one final fresh `code-reviewer` before cleanup.
+2. If Round 1 included non-trivial logic, concurrency, lifecycle, or security `blocker` findings that unit tests alone do not fully prove, run one fresh post-fix `code-reviewer` to confirm the original blockers are closed without introducing regressions before cleanup.
 3. Check worker cleanup state and follow any `next` action (`worker-release` / `worker-stop`):
    ```sh
    ORCA orchestration worker-list --environment local --run "$ORCA_RUN_ID"

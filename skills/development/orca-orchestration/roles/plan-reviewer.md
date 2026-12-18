@@ -1,9 +1,9 @@
 ---
 name: plan-reviewer
-description: Read-only plan and architecture reviewer using Codex (gpt-6.3-astra, xhigh effort) for deep design, risk, and feasibility review.
+description: Read-only plan and architecture reviewer using Codex (gpt-6.3-astra, high effort by default; raise to xhigh for high-risk or cross-system architecture) for deep design, risk, and feasibility review.
 agent: codex
 model: gpt-6.3-astra
-effort: xhigh
+effort: high
 lifecycle: fresh
 ---
 

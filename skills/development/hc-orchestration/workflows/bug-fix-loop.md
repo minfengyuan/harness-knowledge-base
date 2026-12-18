@@ -16,7 +16,8 @@ INIT
                                                                                     └─> VERIFY (reused verifier)
                                                                                           ├─ PASS ──────────────────> ACCEPT_AND_CLEANUP
                                                                                           ├─ breaker tripped ───────> ESCALATED
-                                                                                          └─ FAIL ──────────────────> DIAGNOSE (Round N+1, fresh code-reviewer)
+                                                                                          ├─ FAIL (obvious surface) > PLAN (Round N+1, main thread)
+                                                                                          └─ FAIL (unclear/repeat) ─> DIAGNOSE (Round N+1, fresh code-reviewer)
                                                                                                                         └─> PLAN (main thread)
 ```
 
@@ -28,7 +29,7 @@ INIT
 | `REPRODUCE` | `verifier` (+ optional `researcher`) | Reuse `verifier`; kill+rm `researcher` after read | `repro-r1.md` | `PLAN` or `ESCALATED` |
 | `PLAN` | Main | Main thread only | `plan-r<N>.md` | `IMPLEMENT` or `ESCALATED` |
 | `IMPLEMENT` | `backend-worker` / `frontend-worker` | Reuse via `hc send` on Round 2+ | Worker report | `VERIFY` or `ESCALATED` |
-| `VERIFY` | `verifier` | Reuse via `hc send` | `verify-r<N>.md` | `ACCEPT_AND_CLEANUP`, `DIAGNOSE`, or `ESCALATED` |
+| `VERIFY` | `verifier` | Reuse via `hc send` | `verify-r<N>.md` | `ACCEPT_AND_CLEANUP`, `PLAN`, `DIAGNOSE`, or `ESCALATED` |
 | `DIAGNOSE` | `code-reviewer` | Fresh (`diag-r<N>`); kill+rm after read | `diag-r<N>.md` | `PLAN` |
 | `ACCEPT_AND_CLEANUP` | Main | Kill+rm all remaining active terminals | Final summary | Done (`status: "completed"`) |
 | `ESCALATED` | Main | Preserve artifacts; pause for user | `state.json` | Wait for user (`status: "escalated"`) |
@@ -45,7 +46,7 @@ Set `RUN_DIR=/tmp/hc-workflows/<repo-slug>-<YYYYMMDD-HHMMSS>` and `REPO=/abs/pat
 
 ### 1. `REPRODUCE` (Evidence First)
 
-Launch `verify-main` (`verifier`) to reproduce the failing test or command and capture exact output. If the failing code path is unfamiliar, run a parallel `researcher` (`res-bug`) to map callers and recent changes:
+Launch `verify-main` (`verifier`) when a concrete reproduction command or failing test is known. If only a symptom is reported with no reproduction command yet, run `researcher` (`res-bug`) first (or in parallel) to locate the failing code path and identify or specify a failing reproduction test before concluding it cannot be reproduced:
 
 ```sh
 hc run --bg --name verify-main --cwd "$REPO" verifier \
@@ -77,19 +78,19 @@ hc wait --children all
 
 ### 2. `PLAN` (Main Thread)
 
-Read `$RUN_DIR/repro-r1.md` (+ `locate-r1.md` in Round 1, or `$RUN_DIR/diag-r<N>.md` in Round 2+):
+Read `$RUN_DIR/repro-r1.md` (+ `locate-r1.md` in Round 1), `$RUN_DIR/verify-r<N-1>.md` (Round 2+ fast-path surface error), or `$RUN_DIR/diag-r<N>.md` (Round 2+ diagnosed failure):
 
 1. Identify the root cause and design the smallest fix that resolves it without masking the failure.
 2. Specify a concrete regression test that fails before the fix and passes after.
 3. Check the **high-risk circuit breaker**; if triggered, transition to `ESCALATED`.
-4. Assign strictly disjoint write ownership for `backend-worker` and/or `frontend-worker` and write `$RUN_DIR/plan-r<N>.md`.
+4. Assign strictly disjoint write ownership for `backend-worker` and/or `frontend-worker` (assign shared contracts/types/root configs in the main thread first or exclusively to `backend-worker`; or use separate git worktrees via `--cwd`) and write `$RUN_DIR/plan-r<N>.md`.
 5. Update `state.json` (`state: "IMPLEMENT"`) and append to `events.jsonl`.
 
 ### 3. `IMPLEMENT` (Reused Workers)
 
-- **Round 1**: Launch needed worker(s) (`worker-be` / `worker-fe`) with `$RUN_DIR/plan-r1.md` and `$RUN_DIR/repro-r1.md`, plus strict file ownership and local test expectations. Wait with `hc wait --children all`.
-- **Round 2+**: Reuse existing worker terminal(s) via `hc send <slug>` pointing to `$RUN_DIR/plan-r<N>.md` and `$RUN_DIR/diag-r<N>.md`. Wait with `hc wait <slug>`.
-- If any worker is `blocked` or `error` needing human action, transition to `ESCALATED`. Otherwise transition to `VERIFY`.
+- **Round 1**: Launch needed worker(s) (`worker-be` / `worker-fe`) with `$RUN_DIR/plan-r1.md` and `$RUN_DIR/repro-r1.md`, plus strict file ownership and local test expectations. Instruct the worker to verify the new regression test **fails before the fix** (or reuse the failing case from `repro-r1.md`) and passes after, including that fail→pass evidence in its report. Wait with `hc wait --children all`.
+- **Round 2+**: Reuse existing worker terminal(s) via `hc send <slug>` pointing to `$RUN_DIR/plan-r<N>.md` and `$RUN_DIR/diag-r<N>.md` (or `$RUN_DIR/verify-r<N-1>.md` on fast-path). Wait with `hc wait <slug>`.
+- If any worker is `blocked` or `error` needing human action, transition to `ESCALATED`. If workers ran in isolated git worktrees (`--cwd <worktree>`), merge/integrate their changes into `$REPO` before starting `VERIFY`. Otherwise transition to `VERIFY`.
 
 ### 4. `VERIFY` (Reused `verifier`)
 
@@ -102,22 +103,24 @@ hc wait verify-main
 ```
 
 Evaluate `$RUN_DIR/verify-r<N>.md`:
-- **PASS** (exit code 0, regression test passes, no skipped/masked failures) → transition to **Step 6 (`ACCEPT_AND_CLEANUP`)**.
+- **PASS** (exit code 0, regression test passes, no skipped/masked failures) → reset `last_error_fingerprint = null` and `same_error_streak = 0` in `state.json`, then transition to **Step 6 (`ACCEPT_AND_CLEANUP`)**.
 - **FAIL**:
   1. Compute normalized `error_fingerprint` and update `same_error_streak` in `state.json`.
   2. If `round >= max_rounds` OR `same_error_streak >= 2` → transition to `ESCALATED`.
-  3. Otherwise increment `round`, update `state.json` (`state: "DIAGNOSE"`), and proceed to `DIAGNOSE`.
+  3. Otherwise increment `round` and route by failure type:
+     - **Obvious surface error on Round 1** (clear compile/typecheck/lint error, missing import, or single-file test assertion mismatch): skip `DIAGNOSE`, update `state.json` (`state: "PLAN"`), and loop to **Step 2 (`PLAN`)** using `$RUN_DIR/verify-r<N-1>.md`.
+     - **Unclear root cause, cross-module regression, or repeat failure**: update `state.json` (`state: "DIAGNOSE"`), and proceed to **Step 5 (`DIAGNOSE`)**.
 
-### 5. `DIAGNOSE` (Round 2+ — Fresh `code-reviewer`)
+### 5. `DIAGNOSE` (Round 2+ — Fresh `code-reviewer` in DIAGNOSE Mode)
 
-Launch a **fresh** `code-reviewer` (`diag-r<N>`):
+Launch a **fresh** `code-reviewer` (`diag-r<N>`) in DIAGNOSE mode:
 
 ```sh
 hc run --bg --name diag-r<N> --cwd "$REPO" code-reviewer \
-  "Goal: Diagnose why the Round <N-1> bug fix failed verification in $RUN_DIR/verify-r<N-1>.md.
+  "Goal: [DIAGNOSE mode] Diagnose why the Round <N-1> bug fix failed verification in $RUN_DIR/verify-r<N-1>.md.
 Context: Read $RUN_DIR/repro-r1.md, $RUN_DIR/plan-r<N-1>.md, $RUN_DIR/verify-r<N-1>.md, and inspect current git diff in $REPO.
-Ownership: Read-only; no subagents.
-Stop when: Evidence-backed root cause and concrete repair guidance are written to $RUN_DIR/diag-r<N>.md.
+Ownership: Read-only on $REPO (read-only diagnostic commands allowed); no subagents.
+Stop when: Report written to $RUN_DIR/diag-r<N>.md using DIAGNOSE format (Root Cause, Evidence with file:line + trace, Smallest Repair Guidance; skip blocker/major/minor review ratings).
 Report: hc send $HC_TERMINAL_ID \"diag-r<N> done: $RUN_DIR/diag-r<N>.md\""
 hc wait diag-r<N>
 ```

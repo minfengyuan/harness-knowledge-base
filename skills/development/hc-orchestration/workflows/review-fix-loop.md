@@ -16,7 +16,8 @@ INIT
                                                                                     └─> VERIFY (reused verifier)
                                                                                           ├─ PASS ──────────────────> ACCEPT_AND_CLEANUP
                                                                                           ├─ breaker tripped ───────> ESCALATED
-                                                                                          └─ FAIL ──────────────────> DIAGNOSE (Round N+1, fresh code-reviewer)
+                                                                                          ├─ FAIL (obvious surface) > PLAN (Round N+1, main thread)
+                                                                                          └─ FAIL (unclear/repeat) ─> DIAGNOSE (Round N+1, fresh code-reviewer)
                                                                                                                         └─> PLAN (main thread)
 ```
 
@@ -28,7 +29,7 @@ INIT
 | `REVIEW` | `code-reviewer` | Fresh (`review-r1`); kill+rm after read | `review-r1.md` | `PLAN` or `ACCEPT_AND_CLEANUP` |
 | `PLAN` | Main | Main thread only | `plan-r<N>.md` | `IMPLEMENT` or `ESCALATED` |
 | `IMPLEMENT` | `backend-worker` / `frontend-worker` | Reuse via `hc send` on Round 2+ | Worker report | `VERIFY` or `ESCALATED` |
-| `VERIFY` | `verifier` | Reuse via `hc send` on Round 2+ | `verify-r<N>.md` | `ACCEPT_AND_CLEANUP`, `DIAGNOSE`, or `ESCALATED` |
+| `VERIFY` | `verifier` | Reuse via `hc send` on Round 2+ | `verify-r<N>.md` | `ACCEPT_AND_CLEANUP`, `PLAN`, `DIAGNOSE`, or `ESCALATED` |
 | `DIAGNOSE` | `code-reviewer` | Fresh (`diag-r<N>`); kill+rm after read | `diag-r<N>.md` | `PLAN` |
 | `ACCEPT_AND_CLEANUP` | Main | Kill+rm all remaining active terminals | Final summary | Done (`status: "completed"`) |
 | `ESCALATED` | Main | Preserve artifacts; pause for user | `state.json` | Wait for user (`status: "escalated"`) |
@@ -64,13 +65,13 @@ After reading `$RUN_DIR/review-r1.md`:
 
 ### 2. `PLAN` (Main Thread)
 
-In the main thread, read `$RUN_DIR/review-r1.md` (Round 1) or `$RUN_DIR/diag-r<N>.md` (Round 2+):
+In the main thread, read `$RUN_DIR/review-r1.md` (Round 1), `$RUN_DIR/verify-r<N-1>.md` (Round 2+ fast-path surface error), or `$RUN_DIR/diag-r<N>.md` (Round 2+ diagnosed failure):
 
 1. Triage findings:
    - Round 1 (`review-r1.md`): keep **only verified `blocker` findings** (unless the user explicitly requested fixing `major`/`minor` items); drop false positives, unrequested refactors, and non-blocking `major`/`minor` suggestions (save non-blocking items for the final report).
-   - Round 2+ (`diag-r<N>.md`): keep the verified root-cause fix for the verification failure.
+   - Round 2+ (`verify-r<N-1>.md` or `diag-r<N>.md`): keep the verified root-cause fix for the verification failure.
 2. Check the **high-risk circuit breaker** (data deletion, breaking public APIs, auth/permission boundary changes, external side effects). If triggered, transition to `ESCALATED` and ask the user.
-3. Split work cleanly into strictly disjoint file/directory ownership for `backend-worker` and/or `frontend-worker` (or use separate git worktrees via `--cwd`).
+3. Split work cleanly into strictly disjoint file/directory ownership for `backend-worker` and/or `frontend-worker` (assign shared contracts/types/root configs in the main thread first or exclusively to `backend-worker`; or use separate git worktrees via `--cwd`).
 4. Write `$RUN_DIR/plan-r<N>.md` with:
    - Target findings / root cause to fix.
    - Exact file ownership per worker.
@@ -101,11 +102,11 @@ hc wait --children all
 
 ```sh
 hc send worker-be \
-  "Round <N> fix: Read $RUN_DIR/plan-r<N>.md and $RUN_DIR/diag-r<N>.md. Apply only the scoped fixes in <backend-paths>, run targeted checks, and report via hc send $HC_TERMINAL_ID."
+  "Round <N> fix: Read $RUN_DIR/plan-r<N>.md and $RUN_DIR/diag-r<N>.md (or $RUN_DIR/verify-r<N-1>.md on fast-path). Apply only the scoped fixes in <backend-paths>, run targeted checks, and report via hc send $HC_TERMINAL_ID."
 hc wait worker-be
 ```
 
-Record active worker slugs in `state.json` (`terminals["backend-worker"]`, `terminals["frontend-worker"]`). If a worker reports `blocked` or `error` needing human input, run `hc read <slug>` and transition to `ESCALATED`. Otherwise transition to `VERIFY`.
+Record active worker slugs in `state.json` (`terminals["backend-worker"]`, `terminals["frontend-worker"]`). If a worker reports `blocked` or `error` needing human input, run `hc read <slug>` and transition to `ESCALATED`. If workers ran in isolated git worktrees (`--cwd <worktree>`), merge/integrate their changes into `$REPO` before starting `VERIFY`. Otherwise transition to `VERIFY`.
 
 ### 4. `VERIFY` (Reused `verifier`)
 
@@ -131,24 +132,26 @@ hc wait verify-main
 ```
 
 Evaluate `$RUN_DIR/verify-r<N>.md`:
-- **PASS** (exit code 0, no skipped or masked failures): transition to **Step 6 (`ACCEPT_AND_CLEANUP`)**.
+- **PASS** (exit code 0, no skipped or masked failures): reset `last_error_fingerprint = null` and `same_error_streak = 0` in `state.json`, then transition to **Step 6 (`ACCEPT_AND_CLEANUP`)**.
 - **FAIL**:
   1. Compute a normalized `error_fingerprint` (for example, `<file>:<line>:<error-type>` or `<test-name>:<short-error>`).
   2. Update `same_error_streak`: if `error_fingerprint == last_error_fingerprint`, increment by 1; otherwise set to `1`.
   3. Check circuit breakers:
      - If `round >= max_rounds` OR `same_error_streak >= 2`: update `state.json` (`state: "ESCALATED"`, `status: "escalated"`), append event to `events.jsonl`, and ask the user how to proceed.
-  4. Otherwise increment `round` (`round = round + 1`), update `state.json` (`state: "DIAGNOSE"`), append event, and proceed to `DIAGNOSE`.
+  4. Otherwise increment `round` (`round = round + 1`) and route by failure type:
+     - **Obvious surface error on Round 1** (clear compile/typecheck/lint error, missing import, or single-file test assertion mismatch): skip `DIAGNOSE`, update `state.json` (`state: "PLAN"`), append event, and loop to **Step 2 (`PLAN`)** using `$RUN_DIR/verify-r<N-1>.md`.
+     - **Unclear root cause, cross-module regression, or repeat failure**: update `state.json` (`state: "DIAGNOSE"`), append event, and proceed to **Step 5 (`DIAGNOSE`)**.
 
-### 5. `DIAGNOSE` (Round 2+ — Fresh `code-reviewer`)
+### 5. `DIAGNOSE` (Round 2+ — Fresh `code-reviewer` in DIAGNOSE Mode)
 
-Launch a **fresh** `code-reviewer` terminal (`diag-r<N>`) so it investigates the failure without prior-round anchoring:
+Launch a **fresh** `code-reviewer` terminal (`diag-r<N>`) in DIAGNOSE mode so it investigates the failure without prior-round anchoring:
 
 ```sh
 hc run --bg --name diag-r<N> --cwd "$REPO" code-reviewer \
-  "Goal: Diagnose the root cause of the verification failure in $RUN_DIR/verify-r<N-1>.md.
+  "Goal: [DIAGNOSE mode] Diagnose the root cause of the verification failure in $RUN_DIR/verify-r<N-1>.md.
 Context: Read $RUN_DIR/verify-r<N-1>.md, $RUN_DIR/plan-r<N-1>.md, and inspect current git diff plus surrounding callers/tests in $REPO.
-Ownership: Read-only; no subagents.
-Stop when: Evidence-backed root cause and smallest concrete repair guidance are written to $RUN_DIR/diag-r<N>.md (do not guess fixes without evidence).
+Ownership: Read-only on $REPO (read-only diagnostic commands allowed); no subagents.
+Stop when: Report written to $RUN_DIR/diag-r<N>.md using DIAGNOSE format (Root Cause, Evidence with file:line + trace, Smallest Repair Guidance; skip blocker/major/minor review ratings).
 Report: hc send $HC_TERMINAL_ID \"diag-r<N> done: $RUN_DIR/diag-r<N>.md\""
 hc wait diag-r<N>
 ```
@@ -160,7 +163,7 @@ After reading `$RUN_DIR/diag-r<N>.md`:
 ### 6. `ACCEPT_AND_CLEANUP`
 
 1. Inspect the final `git diff` and `$RUN_DIR/verify-r<N>.md` in the main thread.
-2. *(Optional)* If the fix touched high-risk logic (auth, concurrency, data integrity), run one final fresh `code-reviewer` before cleanup.
+2. If Round 1 included non-trivial logic, concurrency, lifecycle, or security `blocker` findings that unit tests alone do not fully prove, run one fresh post-fix `code-reviewer` to confirm the original blockers are closed without introducing regressions before cleanup.
 3. Kill and remove every remaining active terminal recorded in `state.json`:
    ```sh
    hc kill <slug> && hc rm <slug>

@@ -107,7 +107,7 @@ End your turn. When running multiple workers in parallel, record each `worker_do
 
 ```sh
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent pi --model group/cheap-model --effort low \
+  --agent pi --model magpie/group/cheap-model --effort low \
   --task-title "verify-r1" --spec-file "$RUN_DIR/specs/verify-r1.md" --json
 ```
 

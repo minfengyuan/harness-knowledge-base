@@ -64,7 +64,7 @@ Write 1..N spec files in `$RUN_DIR/specs/orient-<topic>.md` combining `../roles/
 ```sh
 d=$(mktemp -d)
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent pi --model group/cheap-model --effort high \
+  --agent pi --model magpie/group/cheap-model --effort high \
   --task-title "orient-code" --spec-file "$RUN_DIR/specs/orient-code.md" --json >"$d/code.out" 2>"$d/code.err" & p1=$!
 s=0; wait "$p1" || s=$?; echo "orient-code exit $s"
 for f in "$d"/*; do echo "== $f"; cat "$f"; done

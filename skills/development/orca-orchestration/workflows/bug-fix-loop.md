@@ -57,11 +57,11 @@ Start `verifier` (and optional `researcher` in parallel from one shell command p
 ```sh
 d=$(mktemp -d)
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent pi --model group/cheap-model --effort low \
+  --agent pi --model magpie/group/cheap-model --effort low \
   --task-title "repro-r1" --spec-file "$RUN_DIR/specs/repro-r1.md" --json >"$d/repro.out" 2>"$d/repro.err" & p1=$!
 # Optional parallel researcher:
 # ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-#   --agent pi --model group/cheap-model --effort high \
+#   --agent pi --model magpie/group/cheap-model --effort high \
 #   --task-title "locate-r1" --spec-file "$RUN_DIR/specs/locate-r1.md" --json >"$d/locate.out" 2>"$d/locate.err" & p2=$!
 s=0; wait "$p1" || s=$?; echo "repro exit $s"
 # s=0; wait "$p2" || s=$?; echo "locate exit $s"

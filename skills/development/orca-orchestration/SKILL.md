@@ -38,8 +38,8 @@ Each role has a prompt file in `roles/<role>.md` and default Orca launch flags (
 | --- | --- | --- | --- | --- |
 | `researcher` | `--agent pi --model magpie/group/cheap-model --effort high` | Fresh | Parallel read-only code search, doc/PDF/image reading, web retrieval (switch to `--agent antigravity --model gemini-4-neon --effort high` for native audio/video, or upgrade to `--agent codex --model gpt-6.2-sol --effort medium` / `gemini-4-neon` for deep cross-module architecture or dense spec synthesis) | Editing files or running builds |
 | `plan-reviewer` | `--agent codex --model gpt-6.3-astra --effort high` | Fresh | Verifying plan assumptions against the codebase; reviewing architecture, scope, and risks (raise to `--effort xhigh` for high-risk or cross-system architecture) | Editing files or implementing |
-| `backend-worker` | `--agent codex --model gpt-6.2-sol --effort high` | Reuse | Bounded backend implementation (APIs, services, data models, CLI/tooling), bug fixes, and targeted unit checks | Frontend UI work, unowned files, or recursive delegation |
-| `frontend-worker` | `--agent antigravity --model gemini-4-neon --effort high` | Reuse | Bounded frontend implementation (UI components, styling, client state, interactions), bug fixes, and UI checks | Backend/server work, unowned files, or recursive delegation |
+| `backend-worker` | `--agent codex --model gpt-6.2-sol --effort medium` | Reuse | Bounded backend implementation (APIs, services, data models, CLI/tooling), bug fixes, and targeted unit checks | Frontend UI work, unowned files, or recursive delegation |
+| `frontend-worker` | `--agent antigravity --model gemini-4-neon --effort medium` | Reuse | Bounded frontend implementation (UI components, styling, client state, interactions), bug fixes, and UI checks | Backend/server work, unowned files, or recursive delegation |
 | `verifier` | `--agent pi --model magpie/group/cheap-model --effort low` | Reuse | Running type checks, linters (when requested), and test scripts; reporting factual pass/fail results | Modifying source code |
 | `code-reviewer` | `--agent codex --model gpt-6.3-astra --effort high` | Fresh | Independent diff, caller, and test review for bugs, edge cases, lifecycle, and security | Applying fixes |
 
@@ -179,10 +179,10 @@ Write specs for `backend-worker` and/or `frontend-worker` with disjoint file own
 ```sh
 d=$(mktemp -d)
 ORCA orchestration worker-start --environment local --worktree current \
-  --agent codex --model gpt-6.2-sol --effort high \
+  --agent codex --model gpt-6.2-sol --effort medium \
   --task-title "worker-be" --spec-file "$RUN_DIR/specs/worker-be.md" >"$d/be.out" 2>"$d/be.err" & p1=$!
 ORCA orchestration worker-start --environment local --worktree current \
-  --agent antigravity --model gemini-4-neon --effort high \
+  --agent antigravity --model gemini-4-neon --effort medium \
   --task-title "worker-fe" --spec-file "$RUN_DIR/specs/worker-fe.md" >"$d/fe.out" 2>"$d/fe.err" & p2=$!
 s=0; wait "$p1" || s=$?; echo "worker-be exit $s"
 s=0; wait "$p2" || s=$?; echo "worker-fe exit $s"

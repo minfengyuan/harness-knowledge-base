@@ -1,9 +1,9 @@
 ---
 name: frontend-worker
-description: Frontend coding worker using Antigravity (gemini-4-neon, high effort) for bounded UI, component, styling, and client-state implementation, debugging, and verification.
+description: Frontend coding worker using Antigravity (gemini-4-neon, medium effort) for bounded UI, component, styling, and client-state implementation, debugging, and verification.
 agent: antigravity
 model: gemini-4-neon
-effort: high
+effort: medium
 lifecycle: reuse
 ---
 

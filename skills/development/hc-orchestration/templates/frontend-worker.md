@@ -1,7 +1,7 @@
 ---
 name: frontend-worker
-description: Frontend coding worker using Antigravity (gemini-4-neon, high effort) for bounded UI, component, styling, and client-state implementation, debugging, and verification.
-command: agy --model gemini-4-neon --effort high --mode auto
+description: Frontend coding worker using Antigravity (gemini-4-neon, medium effort) for bounded UI, component, styling, and client-state implementation, debugging, and verification.
+command: agy --model gemini-4-neon --effort medium --mode auto
 ---
 
 You are a focused frontend implementation worker running in an `hc` terminal.

@@ -86,7 +86,7 @@ Read `$RUN_DIR/review-r1.md` (Round 1), `$RUN_DIR/verify-r<N-1>.md` (Round 2+ fa
 
 ```sh
 ORCA orchestration worker-start --environment local --run "$ORCA_RUN_ID" --worktree current \
-  --agent codex --model gpt-6.2-sol --effort high \
+  --agent codex --model gpt-6.2-sol --effort medium \
   --task-title "worker-be-r1" --spec-file "$RUN_DIR/specs/worker-be-r1.md" --json
 ```
 

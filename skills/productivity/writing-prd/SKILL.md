@@ -29,7 +29,8 @@ For an existing PRD, preserve its valid content, IDs, terminology, and history. 
 
 ## Make the requirements usable
 
-- State the included and excluded scope explicitly. Connect user stories, requirement IDs, module details, and acceptance behavior; keep IDs stable across revisions.
+- Lead with a pyramid summary (core conclusion, primary tradeoffs, and explicit scope boundary) before diving into module details.
+- State `In-Scope` and `Out-of-Scope` as a MECE split with no gray zone (every discussed capability lands in one bucket or is explicitly marked `TBD`). Connect user stories, requirement IDs, module details, and acceptance behavior; keep IDs stable across revisions.
 - Describe observable behavior, not just feature names. For each relevant interaction, explain its starting state, trigger, result, and meaningful loading, failure, or empty states. Add acceptance examples in the module details when useful.
 - Specify necessary data inputs, outputs, ownership, and persistence expectations. Link a technical design for implementation detail rather than selecting an unrequested architecture.
 - Use fenced Mermaid diagrams for sufficiently known business and functional flows. Keep diagrams consistent with the prose and distinguish proposed branches from confirmed ones. Unknown flows stay pending; do not fill them with generic happy paths.

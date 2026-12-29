@@ -50,7 +50,7 @@ Set `RUN_DIR=/tmp/orca-workflows/<repo-slug>-<YYYYMMDD-HHMMSS>` and `REPO=/abs/p
 
 ### 1. `REVIEW` (Round 1 — Fresh `code-reviewer`)
 
-Write `$RUN_DIR/specs/review-r1.md` combining `../roles/code-reviewer.md` with the review brief (target diff/branch/files, `$REPO`, read-only constraint, deliverable `$RUN_DIR/review-r1.md` with severity `blocker` / `major` / `minor` per `../roles/code-reviewer.md`, exact `file:line` citations, and unverified concerns separated under `Questions / Risks`).
+Write `$RUN_DIR/specs/review-r1.md` combining `../roles/code-reviewer.md` with the review brief (target diff/branch/files, `$REPO`, read-only constraint, deliverable `$RUN_DIR/review-r1.md` in pyramid format with top-line Verdict + severity-grouped `blocker` / `major` / `minor` per `../roles/code-reviewer.md`, exact `file:line` citations, trigger paths/counterexamples, and unverified concerns separated under `Questions / Risks`).
 
 Launch a fresh `code-reviewer` and **end your turn**:
 

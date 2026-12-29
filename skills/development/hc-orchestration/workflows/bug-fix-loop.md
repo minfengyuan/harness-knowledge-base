@@ -80,11 +80,12 @@ hc wait --children all
 
 Read `$RUN_DIR/repro-r1.md` (+ `locate-r1.md` in Round 1), `$RUN_DIR/verify-r<N-1>.md` (Round 2+ fast-path surface error), or `$RUN_DIR/diag-r<N>.md` (Round 2+ diagnosed failure):
 
-1. Identify the root cause and design the smallest fix that resolves it without masking the failure.
-2. Specify a concrete regression test that fails before the fix and passes after.
-3. Check the **high-risk circuit breaker**; if triggered, transition to `ESCALATED`.
-4. Assign strictly disjoint write ownership for `backend-worker` and/or `frontend-worker` (assign shared contracts/types/root configs in the main thread first or exclusively to `backend-worker`; or use separate git worktrees via `--cwd`) and write `$RUN_DIR/plan-r<N>.md`.
-5. Update `state.json` (`state: "IMPLEMENT"`) and append to `events.jsonl`.
+1. Maintain a **Hypothesis Ledger** in `$RUN_DIR/plan-r<N>.md` (top 1–3 hypotheses with status `confirmed` / `untested` / `disproved` and cheapest falsification check). On Round 2+, mark failed prior hypotheses `disproved` and prune them before choosing the next branch so the loop does not repeat disproved fixes.
+2. Identify the confirmed root cause (or highest-probability untested hypothesis) and design the smallest fix that resolves it without masking the failure.
+3. Specify a concrete regression test that fails before the fix and passes after.
+4. Check the **high-risk circuit breaker**; if triggered, transition to `ESCALATED`.
+5. Assign strictly disjoint write ownership for `backend-worker` and/or `frontend-worker` (assign shared contracts/types/root configs in the main thread first or exclusively to `backend-worker`; or use separate git worktrees via `--cwd`) and write `$RUN_DIR/plan-r<N>.md`.
+6. Update `state.json` (`state: "IMPLEMENT"`) and append to `events.jsonl`.
 
 ### 3. `IMPLEMENT` (Reused Workers)
 
@@ -120,7 +121,7 @@ hc run --bg --name diag-r<N> --cwd "$REPO" code-reviewer \
   "Goal: [DIAGNOSE mode] Diagnose why the Round <N-1> bug fix failed verification in $RUN_DIR/verify-r<N-1>.md.
 Context: Read $RUN_DIR/repro-r1.md, $RUN_DIR/plan-r<N-1>.md, $RUN_DIR/verify-r<N-1>.md, and inspect current git diff in $REPO.
 Ownership: Read-only on $REPO (read-only diagnostic commands allowed); no subagents.
-Stop when: Report written to $RUN_DIR/diag-r<N>.md using DIAGNOSE format (Root Cause, Evidence with file:line + trace, Smallest Repair Guidance; skip blocker/major/minor review ratings).
+Stop when: Report written to $RUN_DIR/diag-r<N>.md using DIAGNOSE format (Root Cause, Disproved vs New Hypothesis based on plan-r<N-1>.md, Evidence with file:line + trace, Smallest Repair Guidance; skip blocker/major/minor review ratings).
 Report: hc send $HC_TERMINAL_ID \"diag-r<N> done: $RUN_DIR/diag-r<N>.md\""
 hc wait diag-r<N>
 ```

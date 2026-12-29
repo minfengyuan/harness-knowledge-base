@@ -29,3 +29,7 @@ Good interfaces make testing natural:
 3. **Small surface area**
    - Fewer methods = fewer tests needed
    - Fewer params = simpler test setup
+
+4. **Mutually exclusive (orthogonal) operations**
+   - Avoid overlapping methods or boolean flags that partially duplicate behavior
+   - Give each method one distinct responsibility so tests don't multiply across redundant combinations

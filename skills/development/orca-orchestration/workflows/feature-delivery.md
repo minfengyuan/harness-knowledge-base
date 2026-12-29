@@ -74,7 +74,10 @@ When all `researcher` workers report `worker_done` (record each partial wake and
 
 ### 2. `PLAN_GATE` (Coordinator + `plan-reviewer`)
 
-1. Draft `$RUN_DIR/plan-r1.md` in the coordinator covering requirements, interfaces/contracts, strictly disjoint worker ownership (`backend-worker` vs `frontend-worker`; finalize shared contracts/types/root configs here or assign them exclusively to `backend-worker`), and verification commands.
+1. Draft `$RUN_DIR/plan-r1.md` in the coordinator using an **MECE Issue-Tree Task Decomposition Gate** before dispatching workers:
+   - Break the feature into mutually exclusive, collectively exhaustive subtasks where every subtask has an explicit, independent acceptance criterion and verification command.
+   - Assign strictly disjoint file/module write ownership (`backend-worker` vs `frontend-worker`); finalize shared contracts/types/root configs in the coordinator first or assign them exclusively to `backend-worker` so parallel workers cannot collide.
+   - Document requirements, interfaces/contracts, ownership map, and verification commands.
 2. Write `$RUN_DIR/specs/plan-review.md` combining `../roles/plan-reviewer.md` with `$RUN_DIR/plan-r1.md`, `$RUN_DIR/orient-*.md`, and deliverable `$RUN_DIR/plan-review.md`. Launch `plan-reviewer` (`--effort high` by default; raise to `--effort xhigh` for high-risk or cross-system architecture) and **end your turn**:
 
 ```sh

@@ -53,7 +53,7 @@ hc run --bg --name review-r1 --cwd "$REPO" code-reviewer \
   "Goal: Review <diff/branch/file scope> for bugs, edge cases, lifecycle issues, security, and test gaps.
 Context: Repo $REPO. Inspect git diff and surrounding callers/tests.
 Ownership: Read-only; no subagents.
-Stop when: Report written to $RUN_DIR/review-r1.md with severity (blocker / major / minor per templates/code-reviewer.md), exact file:line refs, and concrete evidence; list unverified concerns under Questions / Risks.
+Stop when: Report written to $RUN_DIR/review-r1.md in pyramid format (Verdict + severity-grouped blocker / major / minor per templates/code-reviewer.md, exact file:line refs, trigger paths/counterexamples; unverified concerns under Questions / Risks).
 Report: hc send $HC_TERMINAL_ID \"review-r1 done: $RUN_DIR/review-r1.md\""
 hc wait review-r1
 ```

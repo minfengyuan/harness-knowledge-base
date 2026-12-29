@@ -22,6 +22,14 @@ Characteristics:
 - Describes WHAT, not HOW
 - One logical assertion per test
 
+## MECE Test Matrix
+
+Before writing cases, partition the input and state space into mutually exclusive, collectively exhaustive (MECE) buckets:
+
+- **Equivalence classes:** one representative case per distinct behavior class (avoid duplicating tests that exercise the exact same branch).
+- **Boundary values:** empty, zero, min/max, off-by-one, and single-item limits.
+- **Failure & invalid paths:** malformed inputs, rejected permissions, timeouts, and illegal state transitions.
+
 ## Bad Tests
 
 **Implementation-detail tests**: Coupled to internal structure.

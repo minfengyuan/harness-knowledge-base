@@ -15,7 +15,7 @@ If the idea is very early, start from a concrete situation: who encounters the p
 
 ## Ask, update, and ask again
 
-Work in focused rounds. Ask the highest-impact questions whose prerequisites are already settled; defer questions that depend on unanswered choices. A short batch of independent questions is useful, but one question may be enough. Do not require a fixed number of questions or rounds.
+Work in focused rounds. Before asking, sketch an internal **issue tree** across orthogonal decision domains (goal/value, scope/boundary, behavior/exceptions, constraints, acceptance) so each batch covers distinct domains without duplicate questions or blind spots. Ask the highest-impact questions whose prerequisites are already settled; defer questions that depend on unanswered choices. A short batch of independent questions is useful, but one question may be enough. Do not require a fixed number of questions or rounds.
 
 For each question, make the decision understandable: explain why it matters when useful, offer concrete alternatives and tradeoffs, and give a recommendation when supported. Allow a free-form answer. Use the available question tool when it fits the interaction; otherwise ask numbered questions in chat and wait for the response. Do not interpret silence as a decision.
 

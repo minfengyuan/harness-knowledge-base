@@ -37,8 +37,10 @@ npx skills add minfengyuan/harness-knowledge-base --skill <skill-name>
 - [`plan-ceo-review`](skills/development/plan-ceo-review) — reviews a plan at the product level to challenge scope, ambition, and user value
 - [`plan-eng-review`](skills/development/plan-eng-review) — reviews a written plan for architecture, data flow, testing, edge cases, and operational safety
 - [`plan-exp-review`](skills/development/plan-exp-review) — rewrites a task, prompt, or plan around primary evidence, specific methods, and independent validation
+- [`pr-description`](skills/development/pr-description) — writes pyramid-structured pull request descriptions and lightweight RFC summaries from git diffs
 - [`systematic-debugging`](skills/development/systematic-debugging) — diagnoses bugs, test failures, and regressions from root-cause evidence before fixing
 - [`tdd`](skills/development/tdd) — guides test-driven development, red-green-refactor cycles, and test-first bug fixes
+- [`tech-debt-triage`](skills/development/tech-debt-triage) — triages technical debt using Git hotspot data and 80/20 prioritization for incremental refactoring
 
 ### Productivity
 

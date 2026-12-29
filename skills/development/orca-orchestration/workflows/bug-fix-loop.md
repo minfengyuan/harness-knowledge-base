@@ -79,11 +79,12 @@ When all launched workers report `worker_done`:
 
 Read `$RUN_DIR/repro-r1.md` (+ `locate-r1.md` in Round 1), `$RUN_DIR/verify-r<N-1>.md` (Round 2+ fast-path surface error), or `$RUN_DIR/diag-r<N>.md` (Round 2+ diagnosed failure):
 
-1. Identify the root cause and design the smallest fix that resolves it without masking the failure.
-2. Specify a concrete regression test that fails before the fix and passes after.
-3. Check the **high-risk circuit breaker**; if triggered, transition to `ESCALATED`.
-4. Assign strictly disjoint write ownership for `backend-worker` and/or `frontend-worker` (finalize shared contracts/types/root configs in the coordinator first or assign them exclusively to `backend-worker`; or use separate `--worktree new-child --name <slug>`) and write `$RUN_DIR/plan-r<N>.md`.
-5. Update `state.json` (`state: "IMPLEMENT"`) and append to `events.jsonl`.
+1. Maintain a **Hypothesis Ledger** in `$RUN_DIR/plan-r<N>.md` (top 1–3 hypotheses with status `confirmed` / `untested` / `disproved` and cheapest falsification check). On Round 2+, mark failed prior hypotheses `disproved` and prune them before choosing the next branch so the loop does not repeat disproved fixes.
+2. Identify the confirmed root cause (or highest-probability untested hypothesis) and design the smallest fix that resolves it without masking the failure.
+3. Specify a concrete regression test that fails before the fix and passes after.
+4. Check the **high-risk circuit breaker**; if triggered, transition to `ESCALATED`.
+5. Assign strictly disjoint write ownership for `backend-worker` and/or `frontend-worker` (finalize shared contracts/types/root configs in the coordinator first or assign them exclusively to `backend-worker`; or use separate `--worktree new-child --name <slug>`) and write `$RUN_DIR/plan-r<N>.md`.
+6. Update `state.json` (`state: "IMPLEMENT"`) and append to `events.jsonl`.
 
 ### 3. `IMPLEMENT` (Reused Workers)
 
@@ -113,7 +114,7 @@ When Orca wakes you with `worker_done`, evaluate `$RUN_DIR/verify-r<N>.md`:
 
 ### 5. `DIAGNOSE` (Round 2+ — Fresh `code-reviewer` in DIAGNOSE Mode)
 
-Write `$RUN_DIR/specs/diag-r<N>.md` combining `../roles/code-reviewer.md` with explicit `[DIAGNOSE mode]` instructions: read `$RUN_DIR/repro-r1.md`, `$RUN_DIR/plan-r<N-1>.md`, `$RUN_DIR/verify-r<N-1>.md`, and current `git diff` in `$REPO` (read-only diagnostic commands allowed), and write `$RUN_DIR/diag-r<N>.md` using DIAGNOSE format (`Root Cause`, `Evidence` with `file:line` + trace, `Smallest Repair Guidance`; skip `blocker`/`major`/`minor` review ratings).
+Write `$RUN_DIR/specs/diag-r<N>.md` combining `../roles/code-reviewer.md` with explicit `[DIAGNOSE mode]` instructions: read `$RUN_DIR/repro-r1.md`, `$RUN_DIR/plan-r<N-1>.md`, `$RUN_DIR/verify-r<N-1>.md`, and current `git diff` in `$REPO` (read-only diagnostic commands allowed), and write `$RUN_DIR/diag-r<N>.md` using DIAGNOSE format (`Root Cause`, `Disproved vs New Hypothesis` based on `plan-r<N-1>.md`, `Evidence` with `file:line` + trace, `Smallest Repair Guidance`; skip `blocker`/`major`/`minor` review ratings).
 
 Launch a **fresh** `code-reviewer` and **end your turn**:
 

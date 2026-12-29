@@ -71,7 +71,10 @@ Clean up all `researcher` terminals (`hc kill <slug> && hc rm <slug>`) right aft
 
 ### 2. `PLAN_GATE` (Main Thread + `plan-reviewer`)
 
-1. Draft `$RUN_DIR/plan-r1.md` in the main thread covering requirements, interfaces/contracts, strictly disjoint worker ownership (`backend-worker` vs `frontend-worker`; finalize shared contracts/types/root configs here or assign them exclusively to `backend-worker`), and verification commands.
+1. Draft `$RUN_DIR/plan-r1.md` in the main thread using an **MECE Issue-Tree Task Decomposition Gate** before dispatching workers:
+   - Break the feature into mutually exclusive, collectively exhaustive subtasks where every subtask has an explicit, independent acceptance criterion and verification command.
+   - Assign strictly disjoint file/module write ownership (`backend-worker` vs `frontend-worker`); finalize shared contracts/types/root configs in the main thread first or assign them exclusively to `backend-worker` so parallel workers cannot collide.
+   - Document requirements, interfaces/contracts, ownership map, and verification commands.
 2. Validate the plan with `plan-reviewer` (uses `high` reasoning by default; for high-risk or cross-system architecture, override with `codex --no-daemon -m gpt-6.3-astra -c model_reasoning_effort=xhigh --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust`):
 
 ```sh

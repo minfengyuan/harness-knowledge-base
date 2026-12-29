@@ -29,6 +29,10 @@ digraph when_to_use {
 - Unclear where invalid data originated
 - Need to find which test/code triggers the problem
 
+## Prune with a Fault Tree First
+
+Before tracing line-by-line across multiple subsystems, partition the request or data path into mutually exclusive layers (for example: caller → transport/API → service logic → cache/queue → database/external dependency) and run cheap boundary checks to eliminate healthy layers. Only trace backward inside the narrowed failing layer.
+
 ## The Tracing Process
 
 ### 1. Observe the Symptom

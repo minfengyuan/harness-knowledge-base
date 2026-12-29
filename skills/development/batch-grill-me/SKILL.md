@@ -3,7 +3,7 @@ name: batch-grill-me
 description: Batch material design decisions into focused rounds when the user explicitly wants an exhaustive planning interview.
 ---
 
-Use a design tree to expose material decisions and dependencies. Ask only questions that can change the plan; do not manufacture branches for low-impact preferences.
+Use a MECE design tree across orthogonal decision domains (goal, constraints, boundaries, edge/failure behavior, acceptance) to expose material decisions and dependencies without overlap or omitted high-impact areas. Ask only questions that can change the plan; do not manufacture branches for low-impact preferences.
 
 Work in rounds. The **frontier** is the set of decisions whose prerequisites are settled. Ask that frontier together, number the questions, give recommendations, and wait for the answers before advancing.
 

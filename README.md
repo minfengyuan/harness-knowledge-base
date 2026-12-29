@@ -2,7 +2,7 @@
 
 A small, opinionated collection of reusable agent skills for engineering, research, documentation, and everyday agent workflows.
 
-Most skills work with any agent supported by the [skills CLI](https://github.com/vercel-labs/skills). Codex-specific skills live under `.codex/skills/` and may include additional Codex agent configuration.
+All skills work with any agent supported by the [skills CLI](https://github.com/vercel-labs/skills).
 
 ## Install
 
@@ -19,8 +19,6 @@ npx skills add minfengyuan/harness-knowledge-base --skill <skill-name>
 ```
 
 > [!NOTE]
-> For Codex [`dev-mode`](.codex/skills/dev-mode), also copy [`.codex/agents/`](.codex/agents) into your project's `.codex/agents/` directory (or `$CODEX_HOME/agents/` for global installs) so its seven custom subagents are available.
->
 > For [`hc-orchestration`](skills/development/hc-orchestration), also copy [`templates/`](skills/development/hc-orchestration/templates) into `~/.config/herdr-core/templates/` (and adjust model flags or ensure `codex`, `agy`, and `pi` are on `hc`'s `PATH`).
 
 ## Skills
@@ -57,11 +55,6 @@ npx skills add minfengyuan/harness-knowledge-base --skill <skill-name>
 - [`photo-illustration-styles`](skills/misc/photo-illustration-styles) — recommends and transforms uploaded photos into curated illustration styles
 - [`tailscale-api`](skills/misc/tailscale-api) — manages Tailscale tailnet objects over the REST API v2
 - [`tailscale-cli`](skills/misc/tailscale-cli) — covers `tailscale` CLI subcommands, flags, and common workflows (v1.96+)
-
-### Codex
-
-- [`dev-mode`](.codex/skills/dev-mode) — coordinates seven specialized Codex subagents
-- [`optimize-astra-instructions`](.codex/skills/optimize-astra-instructions) — audits and revises instructions for GPT-6 Astra
 
 ## License
 

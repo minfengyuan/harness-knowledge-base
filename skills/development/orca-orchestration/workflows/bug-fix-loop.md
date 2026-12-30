@@ -131,4 +131,4 @@ When Orca wakes you with `worker_done`, read `$RUN_DIR/diag-r<N>.md`, set `dispa
 1. Inspect the final `git diff` and `$RUN_DIR/verify-r<N>.md` in the coordinator.
 2. *(Optional)* Run one final fresh `code-reviewer` only if the fix touched high-risk logic.
 3. Check `ORCA orchestration worker-list --environment local --run "$ORCA_RUN_ID"` and follow any `next` cleanup actions (`worker-release` / `worker-stop`).
-4. Set `status: "completed"` in `state.json`, append the final event to `events.jsonl`, and report the root cause, fix, regression test, verification results, and `$RUN_DIR` path to the user.
+4. Set `status: "completed"` in `state.json`, append the final event to `events.jsonl`, and report the root cause, fix, regression test, verification results, the `$RUN_DIR` path, and—if `DIAGNOSE` or repeat failures occurred—concrete suggestions to codify recurring errors into automated checks, scripts, templates, or skills.

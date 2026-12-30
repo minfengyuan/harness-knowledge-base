@@ -23,12 +23,20 @@ Never substitute a non-Orca subagent tool when the user asked for Orca orchestra
    Load conditional references only when needed via `ORCA skills get orchestration --reference references/<file>.md` (`parallel-start.md`, `coordinator-loop.md`, `placement-and-remote.md`, `recovery-and-cleanup.md`, `worker-teardown.md`, `messaging-and-gates.md`, `low-level-topology.md`).
 3. **Never run `ORCA open` to retry a failed command.** For a transient `runtime_unavailable` error, wait a few seconds, check whether a mutation already took effect (`ORCA orchestration worker-list --environment local` or `request-show`), and reuse any request ID the error names.
 
-## When to Orchestrate vs Skip
+## Pre-Execution Triage & Routing
 
-Delegate only when it gives a clear benefit:
+Before delegating, assess three things in the coordinator:
+1. **Complexity**: Single-file/tightly coupled change vs multi-module or cross-stack work.
+2. **Risk**: Whether the change touches data deletion, public APIs, auth/permission boundaries, or external side effects (requires explicit human approval).
+3. **Acceptance criteria**: Concrete verification commands or objective pass/fail checks.
 
-- **Orchestrate** when you need parallel discovery across code/docs/web/media, independent plan or diff review, context isolation for a large implementation, cross-agent delegation (for example, Codex or Pi from another agent), or low-cost `verifier` runs for type checks and tests.
-- **Skip** for single-file edits, quick symbol lookups, lightweight read-only code searches that the coordinator's own subagents can answer faster, or tightly coupled changes that the coordinator can finish and verify faster directly.
+Then route to the smallest useful footprint:
+
+| Task profile | Default route | Roles used |
+| --- | --- | --- |
+| **Simple** (single-file edit, quick lookup, lightweight search, tightly coupled change) | **Skip orchestration** — finish and verify directly in the coordinator (or use coordinator's own read-only subagent) | None |
+| **Moderate** (parallel discovery, bounded implementation, cross-agent delegation, independent review, or cheap verification) | **Ad-Hoc Routing** — delegate only the steps that benefit | Minimum necessary roles only |
+| **Complex** (cross-stack feature, multi-round bug/review fix loop, high regression risk) | **Fixed Workflow (Playbook)** — deterministic state machine with on-disk state | Playbook roles as needed |
 
 ## Role Routing
 
@@ -45,23 +53,26 @@ Each role has a prompt file in `roles/<role>.md` and default Orca launch flags (
 
 ## Orchestration Rules
 
-- **Flat star topology**: Only the coordinator starts, messages, and cleans up workers. Instruct every worker not to spawn subagents.
-- **Single-writer ownership and worktrees**:
-  - Give concurrent `backend-worker` / `frontend-worker` workers strictly disjoint file or directory ownership in `--worktree current`, or isolate them in separate Git worktrees via `--worktree new-child --name <slug>`. Finalize shared contracts/types/root configs in the coordinator first, or assign them exclusively to `backend-worker`.
+- **Single coordinator, human-owned decisions**: Keep a flat star topology where only the coordinator starts, messages, and cleans up workers. Instruct every worker not to spawn subagents. Keep product, scope, authority, and high-risk business decisions with the user.
+- **Externalize state and long-term knowledge**: Keep workflow runtime state (`state.json`, `events.jsonl`, `specs/`, round artifacts) on disk in `$RUN_DIR` (`/tmp/...`) so runs survive context compaction without polluting the repo. Persist durable project knowledge (architecture decisions, shared contracts, recurring constraints) in repo docs, memory, or skills rather than leaving it only in chat history or `/tmp`.
+- **Dependency analysis before decomposition**: For complex tasks, map dependencies first (shared contracts, schemas, APIs, root configs, upstream steps), then split work into bounded subtasks.
+- **Parallel for independent, sequential for dependent (and single-writer ownership)**:
+  - Run independent subtasks in parallel with strictly disjoint file or directory ownership in `--worktree current`, or isolate them in separate Git worktrees via `--worktree new-child --name <slug>`.
+  - Execute dependent stages sequentially—finalize shared contracts/types/root configs in the coordinator first (or assign them exclusively to `backend-worker`) before dependent workers start, and merge/integrate isolated `--worktree new-child` worktrees into `--worktree current` before running `VERIFY` or `REVIEW`.
   - Keep the coordinator read-only on worker-owned files until the worker settles.
-  - If workers ran in isolated `--worktree new-child` worktrees, merge/integrate their changes into `--worktree current` before running `VERIFY` or `REVIEW`.
   - Always pass `--environment local` for local Runs and starts so a paired server setting does not redirect commands unexpectedly.
   - Note that `--agent pi` does not expose a `--tools` allowlist via `worker-start`, so read-only enforcement for Orca `researcher` and `verifier` workers relies on prompt discipline.
-- **File-backed specs only (no heredocs)**: Write multiline specs and follow-up messages to files with your file tool (for example, `$RUN_DIR/specs/<step>.md`), then pass `--spec-file <path>` or `--body-file <path>`. Never use `<<` heredocs or `<<<` here-strings. If `worker-start`, `send`, or `reply` fails, follow what the CLI prints and keep the file unchanged; do not blindly retry with a new ID.
+- **File-backed specs with explicit worker contract (no heredocs)**: Write multiline specs and follow-up messages to files with your file tool (for example, `$RUN_DIR/specs/<step>.md`), then pass `--spec-file <path>` or `--body-file <path>`. Every spec must specify **Input** (repo/files/context), **Output** (exact deliverable path), **Boundary** (write ownership or read-only rule; no subagents), and **Done criteria** (checks and stop conditions). Never use `<<` heredocs or `<<<` here-strings. If `worker-start`, `send`, or `reply` fails, follow what the CLI prints and keep the file unchanged; do not blindly retry with a new ID.
 - **Event-driven waits only**: Never poll, `sleep`, or run watch scripts. Start your worker (or a parallel batch of up to ~4 independent workers from one shell command per `references/parallel-start.md`), record the returned `run_id` / `task_id` / `dispatch_id`, and **end your turn**. Orca wakes you when mail arrives.
 - **Handle Orca wakes safely**:
   - `question`: Reply with `ORCA orchestration reply --id <message_id> --body "<answer>"` (or `--body-file`) when the answer follows from the task or user instructions; otherwise ask the user first.
   - `worker_done`: Read the worker's summary and artifact file, then advance the workflow. When multiple workers were started in parallel, Orca wakes you as **each** worker settles: record each completed worker's result and **end your turn again** without advancing until every active worker in that batch has reported `worker_done`. Remember: a test failure or review blocker is a factual result (`--outcome succeeded`), not a crashed Task.
   - `escalation` (`lost`, `exited`, etc.): Run `ORCA orchestration worker-show --dispatch <dispatch_id>` first. If liveness is `unverifiable`, do **not** send mail or launch a duplicate retry—escalate the uncertainty to the user. Use `ORCA orchestration worker-read --dispatch <dispatch_id>` to inspect recent worker output (never read through raw terminal commands).
-- **Reuse vs fresh judgment**:
+- **Independent verification without redundant review**:
   - Reuse `backend-worker`, `frontend-worker`, and `verifier` across rounds with `ORCA orchestration send --to dispatch:<dispatch_id> --subject "<topic>" --body-file <path>` so they keep context (`send` automatically reopens a closed resumable worker when needed; `--subject` is required).
-  - Launch a fresh `code-reviewer` via `worker-start` for every `REVIEW` or `DIAGNOSE` step so it evaluates the latest diff and evidence without prior-round anchoring.
+  - For consequential or high-risk changes, run `verifier` first and then launch a fresh `code-reviewer` via `worker-start` for every `REVIEW` or `DIAGNOSE` step so it evaluates the latest diff and evidence without prior-round anchoring. Skip repeating `code-reviewer` after low-risk micro-fixes that do not change core behavior or already-reviewed logic.
 - **Blocker-only review rework**: Only verified `blocker` findings (per `roles/code-reviewer.md`) trigger a review rework round, unless the user explicitly asks to fix `major`/`minor` findings too. When a review contains both `blocker` and `major`/`minor` items, scope rework strictly to verified `blocker` items and record unfixed `major`/`minor` items as non-blocking notes in the final user report.
+- **Turn recurring errors into durable assets**: When the same class of mistake recurs (for example, triggering `DIAGNOSE`, `same_error_streak`, or repeated review blockers), include concrete prevention proposals in the final report—such as a new test, lint/typecheck rule, script, role profile update, or skill rule—and apply them once the user approves.
 - **Cleanup**: Finished workers without `--keep-open` close on their own once settled. At completion, run `ORCA orchestration worker-list --environment local --run <orca_run_id>` and follow any `next` action (`worker-release` or `worker-stop`). Release any new-worktree or kept-open workers that the user no longer needs. Never run a broad `terminal close` on orchestration workers.
 
 ## Fixed Workflows (Playbooks)
@@ -161,7 +172,7 @@ End your turn and wait for both `worker_done` wakes.
 
 ### 2. Plan Gate (When Non-Trivial)
 
-Draft the plan in the coordinator. When assumptions, architecture, or failure modes carry risk, validate it with `plan-reviewer`:
+Draft the plan in the coordinator: map dependencies first (shared contracts, interfaces, execution order), split independent work into disjoint ownership waves, and define concrete acceptance checks. When assumptions, architecture, or failure modes carry risk, validate it with `plan-reviewer`:
 
 ```sh
 ORCA orchestration worker-start --environment local --worktree current \
@@ -230,11 +241,11 @@ If `verifier` fails or `code-reviewer` reports verified `blocker` findings (do n
 
 ### 7. Accept and Cleanup
 
-Inspect the final `git diff` and verification output in the coordinator. Run `ORCA orchestration worker-list --environment local --run <orca_run_id>` (or without `--run` if single-run) and follow any `next` cleanup actions (`worker-release` / `worker-stop`), then report the verified outcome (including any unfixed `major`/`minor` review notes as non-blocking follow-ups) to the user.
+Inspect the final `git diff` and verification output in the coordinator. Run `ORCA orchestration worker-list --environment local --run <orca_run_id>` (or without `--run` if single-run) and follow any `next` cleanup actions (`worker-release` / `worker-stop`), then report the verified outcome to the user—including any unfixed `major`/`minor` review notes as non-blocking follow-ups, plus any recurring errors worth codifying as automated checks, scripts, templates, or skills.
 
 ## Spec File Template
 
-Combine the role instructions from `roles/<role>.md` with this brief structure in `$RUN_DIR/specs/<step>.md`:
+Combine the role instructions from `roles/<role>.md` with this brief structure in `$RUN_DIR/specs/<step>.md` so every worker receives explicit input, output, boundaries, and completion criteria:
 
 ```markdown
 <Paste role instructions from roles/<role>.md>
@@ -242,9 +253,9 @@ Combine the role instructions from `roles/<role>.md` with this brief structure i
 ---
 
 Goal: <concrete outcome>
-Context: <repo path, key file paths, diff scope, or prior artifact paths>
-Ownership: <read-only | allowed files/directories only; no subagents>
+Input: <repo path, key file paths, diff scope, or prior artifact paths>
+Output: <expected deliverable markdown path, e.g. /tmp/orca-workflows/.../verify-r1.md>
+Boundary: <read-only | allowed files/directories only; no subagents>
 Checks: <exact commands or expectations, if applicable>
-Deliverable: <output markdown path, e.g. /tmp/orca-workflows/.../verify-r1.md>
-Stop when: <done criteria or blocker condition>
+Done when: <objective acceptance criteria or blocker condition>
 ```

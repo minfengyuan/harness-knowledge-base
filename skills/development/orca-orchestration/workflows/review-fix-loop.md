@@ -156,4 +156,4 @@ When Orca wakes you with `worker_done`:
    ORCA orchestration worker-list --environment local --run "$ORCA_RUN_ID"
    ```
 4. Update `state.json` (`state: "ACCEPT_AND_CLEANUP"`, `status: "completed"`) and append the final event to `events.jsonl`.
-5. Report to the user: rounds executed, root causes/blockers fixed, files changed, exact verification commands/results, any unfixed `major`/`minor` findings as non-blocking follow-ups, and the `$RUN_DIR` path for audit trail.
+5. Report to the user: rounds executed, root causes/blockers fixed, files changed, exact verification commands/results, any unfixed `major`/`minor` findings as non-blocking follow-ups, the `$RUN_DIR` path for audit trail, and—if `DIAGNOSE` or repeat failures occurred—concrete suggestions to codify recurring errors into automated checks, scripts, templates, or skills.

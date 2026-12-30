@@ -15,12 +15,20 @@ Lead from the main terminal. Use the smallest useful set of local `hc` role temp
 2. Check `"$HC_TERMINAL_ID"` (when running inside `hc`) so child briefs specify the exact `hc send` target.
 3. Run `hc --skill` when you need low-level `hc` flags, OSC 7501 status semantics, or recovery details.
 
-## When to Orchestrate vs Skip
+## Pre-Execution Triage & Routing
 
-Delegate only when it provides a clear benefit:
+Before delegating, assess three things in the main thread:
+1. **Complexity**: Single-file/tightly coupled change vs multi-module or cross-stack work.
+2. **Risk**: Whether the change touches data deletion, public APIs, auth/permission boundaries, or external side effects (requires explicit human approval).
+3. **Acceptance criteria**: Concrete verification commands or objective pass/fail checks.
 
-- **Orchestrate** when you need parallel discovery across code/docs/web/media, independent plan or diff review, context isolation for a large implementation, or low-cost `verifier` runs for type checks and tests.
-- **Skip** for single-file edits, quick symbol lookups, or tightly coupled changes that the main thread can finish and verify faster directly.
+Then route to the smallest useful footprint:
+
+| Task profile | Default route | Roles used |
+| --- | --- | --- |
+| **Simple** (single-file edit, quick lookup, tightly coupled change) | **Skip orchestration** — finish and verify directly in the main thread | None |
+| **Moderate** (parallel discovery, bounded implementation, independent review, or cheap verification) | **Ad-Hoc Routing** — delegate only the steps that benefit | Minimum necessary roles only |
+| **Complex** (cross-stack feature, multi-round bug/review fix loop, high regression risk) | **Fixed Workflow (Playbook)** — deterministic state machine with on-disk state | Playbook roles as needed |
 
 ## Role Routing
 
@@ -37,14 +45,17 @@ If `hc templates` lists extra role templates, route to them by their `descriptio
 
 ## Orchestration Rules
 
-- **Flat star topology**: Only the main terminal starts and cleans up child terminals. Instruct every child not to spawn subagents.
-- **Single-writer ownership**: Assign strictly disjoint file or directory ownership to concurrent `backend-worker` / `frontend-worker` terminals, or isolate each in its own git worktree (`--cwd <worktree>`). Finalize shared contracts/types/root configs in the main thread first, or assign them exclusively to `backend-worker`. Keep the main thread read-only on worker-owned files until the worker finishes. If workers ran in isolated git worktrees, merge/integrate their changes into `$REPO` before running `VERIFY` or `REVIEW`.
-- **Self-contained brief**: Include the outcome, relevant files/context, exact write ownership (or read-only constraint), stop conditions, and the reporting command (`hc send $HC_TERMINAL_ID` when set). If a brief is long, write it to a scratch file and pass the path in the launch message.
+- **Single coordinator, human-owned decisions**: Keep a flat star topology where only the main terminal starts, messages, and cleans up child terminals. Instruct every child not to spawn subagents. Keep product, scope, authority, and high-risk business decisions with the user.
+- **Externalize state and long-term knowledge**: Keep workflow runtime state (`state.json`, `events.jsonl`, round artifacts) on disk in `$RUN_DIR` (`/tmp/...`) so runs survive context compaction without polluting the repo. Persist durable project knowledge (architecture decisions, shared contracts, recurring constraints) in repo docs, memory, or skills rather than leaving it only in chat history or `/tmp`.
+- **Dependency analysis before decomposition**: For complex tasks, map dependencies first (shared contracts, schemas, APIs, root configs, upstream steps), then split work into bounded subtasks.
+- **Parallel for independent, sequential for dependent**: Run independent subtasks in parallel with strictly disjoint file/directory ownership (or isolated git worktrees via `--cwd <worktree>`). Execute dependent stages sequentially—finalize shared contracts/types in the main thread (or exclusively in `backend-worker`) before dependent workers start, and merge/integrate isolated worktrees into `$REPO` before `VERIFY` or `REVIEW`. Keep the main thread read-only on worker-owned files until the worker finishes.
+- **Self-contained brief (explicit contract)**: Every worker brief must specify **Input** (files/context/constraints), **Output** (exact deliverable or report path), **Boundary** (write ownership or read-only rule; no subagents), and **Done criteria** (checks and stop conditions), plus the reporting command (`hc send $HC_TERMINAL_ID` when set). If a brief is long, write it to a scratch file and pass the path in the launch message.
 - **Check launch readiness**: Launch with `hc run --bg --name <slug> --cwd <repo-path> <template> "<brief>"`. Check `first_message.sent`; if `false`, run `hc read <slug>` to resolve any startup dialog before running `hc send <slug>`.
 - **Event-driven waits only**: Use `hc wait --children any`, `hc wait --children all`, or `hc wait <slug>`. Never `sleep` or poll in a loop. On `reason: timeout`, inspect with `hc get`/`hc read` or wait again.
 - **Blocked or error handling**: When a child reports `blocked` or `error`, run `hc read <slug>` and ask the user before approving permissions or answering dialogs. Never bypass a prompt with `hc send --force`.
-- **Reuse vs fresh judgment**: Reuse an existing `backend-worker` or `frontend-worker` via `hc send <slug>` for fix iterations so it keeps its context. Use a fresh `code-reviewer` for independent post-fix review when the change is consequential.
+- **Independent verification without redundant review**: Reuse `backend-worker`, `frontend-worker`, and `verifier` via `hc send <slug>` across fix iterations so they keep context. For consequential or high-risk changes, run `verifier` first and then a fresh `code-reviewer` for independent post-fix judgment. Skip repeating `code-reviewer` after low-risk micro-fixes that do not change core behavior or already-reviewed logic.
 - **Blocker-only review rework**: Only verified `blocker` findings (per `templates/code-reviewer.md`) trigger a review rework round, unless the user explicitly asks to fix `major`/`minor` findings too. When a review contains both `blocker` and `major`/`minor` items, scope rework strictly to verified `blocker` items and record unfixed `major`/`minor` items as non-blocking notes in the final user report.
+- **Turn recurring errors into durable assets**: When the same class of mistake recurs (for example, triggering `DIAGNOSE`, `same_error_streak`, or repeated review blockers), include concrete prevention proposals in the final report—such as a new test, lint/typecheck rule, script, role template update, or skill rule—and apply them once the user approves.
 - **Cleanup**: Once results are accepted, kill and remove only the terminals you started (`hc kill <slug> && hc rm <slug>`). Leave the user's pre-existing terminals untouched.
 
 ## Fixed Workflows (Playbooks)
@@ -130,7 +141,7 @@ hc wait --children all
 
 ### 2. Plan Gate (When Non-Trivial)
 
-Draft the plan in the main thread. When assumptions, architecture, or failure modes carry risk, validate the plan before writing code:
+Draft the plan in the main thread: map dependencies first (shared contracts, interfaces, execution order), split independent work into disjoint ownership waves, and define concrete acceptance checks. When assumptions, architecture, or failure modes carry risk, validate the plan before writing code:
 
 ```sh
 hc run --bg --name plan-rev --cwd /path/to/repo plan-reviewer "Verify the plan in /path/to/plan.md against the codebase. Read-only; no subagents. Report blockers via hc send $HC_TERMINAL_ID."
@@ -177,17 +188,18 @@ If `verifier` fails or `code-reviewer` reports verified `blocker` findings (do n
 
 ### 7. Accept and Cleanup
 
-Inspect the final `git diff` and verification output in the main thread. Once satisfied, clean up every child terminal started during the task (`hc kill <t> && hc rm <t>`) and report the verified outcome (including any unfixed `major`/`minor` review notes as non-blocking follow-ups) to the user.
+Inspect the final `git diff` and verification output in the main thread. Once satisfied, clean up every child terminal started during the task (`hc kill <t> && hc rm <t>`) and report the verified outcome to the user—including any unfixed `major`/`minor` review notes as non-blocking follow-ups, plus any recurring errors worth codifying as automated checks, scripts, templates, or skills.
 
 ## Brief Template
 
-Use this structure inside `"<brief>"` (or a scratch file for long briefs):
+Use this structure inside `"<brief>"` (or a scratch file for long briefs) so every worker receives explicit input, output, boundaries, and completion criteria:
 
 ```text
 Goal: <concrete outcome>
-Context: <key file paths, diff scope, or scratch doc paths>
-Ownership: <read-only | allowed files/directories only; no subagents>
+Input: <repo path, key file paths, diff scope, or prior artifact paths>
+Output: <expected deliverable or markdown report path>
+Boundary: <read-only | allowed files/directories only; no subagents>
 Checks: <exact commands or expectations, if applicable>
-Stop when: <done criteria or blocker condition>
+Done when: <objective acceptance criteria or blocker condition>
 Report: hc send <$HC_TERMINAL_ID> "<concise summary or report file path>"
 ```

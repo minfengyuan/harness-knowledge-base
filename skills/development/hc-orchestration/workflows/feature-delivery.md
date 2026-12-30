@@ -71,10 +71,11 @@ Clean up all `researcher` terminals (`hc kill <slug> && hc rm <slug>`) right aft
 
 ### 2. `PLAN_GATE` (Main Thread + `plan-reviewer`)
 
-1. Draft `$RUN_DIR/plan-r1.md` in the main thread using an **MECE Issue-Tree Task Decomposition Gate** before dispatching workers:
-   - Break the feature into mutually exclusive, collectively exhaustive subtasks where every subtask has an explicit, independent acceptance criterion and verification command.
+1. Draft `$RUN_DIR/plan-r1.md` in the main thread using a **Dependency-First MECE Decomposition Gate** before dispatching workers:
+   - Map dependencies first (shared contracts, schemas, APIs, root configs, upstream steps) and separate sequential prerequisites from independent parallel waves.
+   - Break the feature into mutually exclusive, collectively exhaustive subtasks where every subtask has explicit input, output, ownership boundary, acceptance criterion, and verification command.
    - Assign strictly disjoint file/module write ownership (`backend-worker` vs `frontend-worker`); finalize shared contracts/types/root configs in the main thread first or assign them exclusively to `backend-worker` so parallel workers cannot collide.
-   - Document requirements, interfaces/contracts, ownership map, and verification commands.
+   - Document requirements, dependency order, interfaces/contracts, ownership map, and verification commands.
 2. Validate the plan with `plan-reviewer` (uses `high` reasoning by default; for high-risk or cross-system architecture, override with `codex --no-daemon -m gpt-6.3-astra -c model_reasoning_effort=xhigh --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust`):
 
 ```sh
@@ -135,4 +136,4 @@ Immediately run `hc kill review-r<N> && hc rm review-r<N>` after reading `$RUN_D
 1. Inspect the final `git diff` and verification output in the main thread.
 2. Kill and remove every remaining active terminal recorded in `state.json`.
 3. Update `state.json` (`state: "ACCEPT_AND_CLEANUP"`, `status: "completed"`) and append the final event to `events.jsonl`.
-4. Report the verified feature summary, files changed, checks run, any unfixed `major`/`minor` review notes as non-blocking follow-ups, and the `$RUN_DIR` path to the user.
+4. Report the verified feature summary, files changed, checks run, any unfixed `major`/`minor` review notes as non-blocking follow-ups, the `$RUN_DIR` path, and—if recurring failures or durable project constraints surfaced—concrete suggestions to codify them as automated checks, scripts, docs, templates, or skills.

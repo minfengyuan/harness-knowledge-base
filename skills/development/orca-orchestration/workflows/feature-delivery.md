@@ -74,10 +74,11 @@ When all `researcher` workers report `worker_done` (record each partial wake and
 
 ### 2. `PLAN_GATE` (Coordinator + `plan-reviewer`)
 
-1. Draft `$RUN_DIR/plan-r1.md` in the coordinator using an **MECE Issue-Tree Task Decomposition Gate** before dispatching workers:
-   - Break the feature into mutually exclusive, collectively exhaustive subtasks where every subtask has an explicit, independent acceptance criterion and verification command.
+1. Draft `$RUN_DIR/plan-r1.md` in the coordinator using a **Dependency-First MECE Decomposition Gate** before dispatching workers:
+   - Map dependencies first (shared contracts, schemas, APIs, root configs, upstream steps) and separate sequential prerequisites from independent parallel waves.
+   - Break the feature into mutually exclusive, collectively exhaustive subtasks where every subtask has explicit input, output, ownership boundary, acceptance criterion, and verification command.
    - Assign strictly disjoint file/module write ownership (`backend-worker` vs `frontend-worker`); finalize shared contracts/types/root configs in the coordinator first or assign them exclusively to `backend-worker` so parallel workers cannot collide.
-   - Document requirements, interfaces/contracts, ownership map, and verification commands.
+   - Document requirements, dependency order, interfaces/contracts, ownership map, and verification commands.
 2. Write `$RUN_DIR/specs/plan-review.md` combining `../roles/plan-reviewer.md` with `$RUN_DIR/plan-r1.md`, `$RUN_DIR/orient-*.md`, and deliverable `$RUN_DIR/plan-review.md`. Launch `plan-reviewer` (`--effort high` by default; raise to `--effort xhigh` for high-risk or cross-system architecture) and **end your turn**:
 
 ```sh
@@ -133,4 +134,4 @@ Launch a **fresh** `code-reviewer` via `worker-start` and **end your turn**. Whe
 1. Inspect the final `git diff` and verification output in the coordinator.
 2. Check `ORCA orchestration worker-list --environment local --run "$ORCA_RUN_ID"` and follow any `next` cleanup actions (`worker-release` / `worker-stop`).
 3. Update `state.json` (`state: "ACCEPT_AND_CLEANUP"`, `status: "completed"`) and append the final event to `events.jsonl`.
-4. Report the verified feature summary, files changed, checks run, any unfixed `major`/`minor` review notes as non-blocking follow-ups, and the `$RUN_DIR` path to the user.
+4. Report the verified feature summary, files changed, checks run, any unfixed `major`/`minor` review notes as non-blocking follow-ups, the `$RUN_DIR` path, and—if recurring failures or durable project constraints surfaced—concrete suggestions to codify them as automated checks, scripts, docs, templates, or skills.

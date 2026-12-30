@@ -133,4 +133,4 @@ Immediately run `hc kill diag-r<N> && hc rm diag-r<N>` after reading `$RUN_DIR/d
 1. Inspect the final `git diff` and `$RUN_DIR/verify-r<N>.md` in the main thread.
 2. *(Optional)* Run one final fresh `code-reviewer` only if the fix touched high-risk logic.
 3. Kill and remove all remaining active terminals listed in `state.json`.
-4. Set `status: "completed"` in `state.json`, append the final event to `events.jsonl`, and report the root cause, fix, regression test, and verification results to the user.
+4. Set `status: "completed"` in `state.json`, append the final event to `events.jsonl`, and report the root cause, fix, regression test, verification results, and—if `DIAGNOSE` or repeat failures occurred—concrete suggestions to codify recurring errors into automated checks, scripts, templates, or skills.
